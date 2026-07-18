@@ -107,7 +107,7 @@ export default function Home() {
         <div><p>Décrivez-nous votre projet et recevez une première orientation technique adaptée.</p><a className="btn white" href="mailto:exploit.engin@gmail.com?subject=Demande%20d%27étude">Demander une étude <span>↗</span></a></div>
       </section>
 
-      <footer><div className="footer-brand"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering" /><p>La passion de l’ingénierie.</p></div><div><b>Navigation</b><a href="#expertises">Expertises</a><a href="#solutions">Domaines</a><a href="#formations">Formations</a><a href="#approche">Notre approche</a></div><div><b>Contact</b><span>Ouakam, Dakar, Sénégal</span><a href="tel:+221338660404">Tél. : +221 33 866 04 04</a><a href="tel:+221761301929">Port. : +221 76 130 19 29</a><a href="mailto:exploit.engin@gmail.com">exploit.engin@gmail.com</a></div><div className="copyright">© 2026 Exploit Engineering. Tous droits réservés.</div></footer>
+      <footer><div className="footer-brand"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering" /><p>La passion de l’ingénierie.</p></div><div><b>Navigation</b><a href="#expertises">Expertises</a><a href="#solutions">Domaines</a><a href="#formations">Formations</a><a href="#approche">Notre approche</a><a href="/crm">Espace équipe</a></div><div><b>Contact</b><span>Ouakam, Dakar, Sénégal</span><a href="tel:+221338660404">Tél. : +221 33 866 04 04</a><a href="tel:+221761301929">Port. : +221 76 130 19 29</a><a href="mailto:exploit.engin@gmail.com">exploit.engin@gmail.com</a></div><div className="copyright">© 2026 Exploit Engineering. Tous droits réservés.</div></footer>
     </main>
   );
 }
