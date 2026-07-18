@@ -1,7 +1,9 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "../../../db";
 import {
+  clientSites,
   clients,
+  companies,
   deals,
   documents,
   employees,
@@ -9,6 +11,7 @@ import {
   fleetVehicles,
   hseEvents,
   interventions,
+  interventionDocuments,
   inventoryItems,
   journalEntries,
   journalLines,
@@ -56,12 +59,14 @@ export async function GET() {
     ]).onConflictDoNothing();
   }
   const [
-    clientRows, dealRows, documentRows, paymentRows, requestRows, projectRows,
+    companyRows, clientRows, siteRows, dealRows, documentRows, paymentRows, requestRows, projectRows,
     taskRows, interventionRows, assetRows, inventoryRows, ticketRows, hseRows,
     supplierRows, saleRows, purchaseRows, employeeRows, leaveRows, timeRows,
-    qualityRows, fleetRows, expenseRows, workOrderRows, accountRows, journalRows, journalLineRows,
+    qualityRows, fleetRows, expenseRows, workOrderRows, accountRows, journalRows, journalLineRows, interventionDocumentRows,
   ] = await Promise.all([
+    db.select().from(companies).orderBy(companies.name),
     db.select().from(clients).orderBy(desc(clients.id)),
+    db.select().from(clientSites).orderBy(desc(clientSites.id)),
     db.select().from(deals).orderBy(desc(deals.id)),
     db.select().from(documents).orderBy(desc(documents.id)),
     db.select().from(payments).orderBy(desc(payments.id)),
@@ -86,9 +91,11 @@ export async function GET() {
     db.select().from(ledgerAccounts).orderBy(ledgerAccounts.code),
     db.select().from(journalEntries).orderBy(desc(journalEntries.id)),
     db.select().from(journalLines).orderBy(desc(journalLines.id)),
+    db.select().from(interventionDocuments).orderBy(desc(interventionDocuments.id)),
   ]);
   return Response.json({
-    clients: clientRows, deals: dealRows, documents: documentRows, payments: paymentRows,
+    companies: companyRows, clients: clientRows, clientSites: siteRows,
+    deals: dealRows, documents: documentRows, payments: paymentRows,
     quoteRequests: requestRows, projects: projectRows, tasks: taskRows,
     interventions: interventionRows, assets: assetRows, inventory: inventoryRows,
     tickets: ticketRows, hseEvents: hseRows, suppliers: supplierRows,
@@ -96,6 +103,7 @@ export async function GET() {
     leaveRequests: leaveRows, timeEntries: timeRows, qualityRecords: qualityRows,
     fleetVehicles: fleetRows, expenses: expenseRows, workOrders: workOrderRows,
     ledgerAccounts: accountRows, journalEntries: journalRows, journalLines: journalLineRows,
+    interventionDocuments: interventionDocumentRows,
   });
 }
 
@@ -133,9 +141,61 @@ export async function POST(request: Request) {
     return Response.json({ ok: true });
   }
 
+  if (action === "createCompany") {
+    const name = clean(payload.name, 180); if (!name) return error("La raison sociale est obligatoire");
+    const [row] = await db.insert(companies).values({
+      name,
+      tier: clean(payload.tier, 30),
+      category: clean(payload.category, 100),
+      industry: clean(payload.industry, 120),
+      website: clean(payload.website, 250),
+      address: clean(payload.address, 400),
+      country: clean(payload.country, 80) || "Sénégal",
+      priority: allowed(payload.priority, ["normal", "medium", "high", "critical"], "normal"),
+      status: allowed(payload.status, ["prospect", "client", "inactive"], "prospect"),
+      recommendedOffer: clean(payload.recommendedOffer, 800),
+      notes: clean(payload.notes, 2000),
+    }).returning();
+    return Response.json({ row }, { status: 201 });
+  }
+  if (action === "updateCompanyStatus") {
+    await db.update(companies).set({ status: allowed(payload.status, ["prospect", "client", "inactive"], "prospect") }).where(eq(companies.id, Number(payload.id)));
+    return Response.json({ ok: true });
+  }
   if (action === "createClient") {
     const name = clean(payload.name, 140); if (!name) return error("Le nom est obligatoire");
-    const [row] = await db.insert(clients).values({ name, company: clean(payload.company, 180), email: clean(payload.email, 180), phone: clean(payload.phone, 50) }).returning();
+    const companyId = Number(payload.companyId) || null;
+    const [company] = companyId ? await db.select().from(companies).where(eq(companies.id, companyId)).limit(1) : [];
+    if (companyId && !company) return error("Compte entreprise introuvable", 404);
+    const [row] = await db.insert(clients).values({
+      companyId,
+      name,
+      company: company?.name || clean(payload.company, 180),
+      jobTitle: clean(payload.jobTitle, 140),
+      email: clean(payload.email, 180),
+      secondaryEmail: clean(payload.secondaryEmail, 180),
+      phone: clean(payload.phone, 50),
+      status: allowed(payload.status, ["prospect", "client", "inactive"], company?.status === "client" ? "client" : "prospect"),
+    }).returning();
+    return Response.json({ row }, { status: 201 });
+  }
+  if (action === "createClientSite") {
+    const companyId = Number(payload.companyId); const name = clean(payload.name, 180);
+    if (!companyId || !name) return error("Compte entreprise et nom du site obligatoires");
+    const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+    if (!company) return error("Compte entreprise introuvable", 404);
+    const primaryContactId = Number(payload.primaryContactId) || null;
+    const [primaryContact] = primaryContactId ? await db.select().from(clients).where(eq(clients.id, primaryContactId)).limit(1) : [];
+    if (primaryContact && primaryContact.companyId !== companyId) return error("Le contact principal ne correspond pas au compte entreprise");
+    const [row] = await db.insert(clientSites).values({
+      companyId,
+      primaryContactId,
+      name,
+      address: clean(payload.address, 400),
+      city: clean(payload.city, 100),
+      country: clean(payload.country, 80) || company.country || "Sénégal",
+      status: allowed(payload.status, ["active", "inactive"], "active"),
+    }).returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createDeal") {
@@ -176,7 +236,9 @@ export async function POST(request: Request) {
   if (action === "createProject") {
     const clientId = Number(payload.clientId); const name = clean(payload.name, 220);
     if (!clientId || !name) return error("Client et projet obligatoires");
-    const [row] = await db.insert(projects).values({ clientId, name, manager: clean(payload.manager, 140), budgetXof: integer(payload.budgetXof), deadline: clean(payload.deadline, 20) }).returning();
+    const [client] = await db.select().from(clients).where(eq(clients.id, clientId)).limit(1);
+    if (!client) return error("Contact client introuvable", 404);
+    const [row] = await db.insert(projects).values({ companyId: client.companyId, clientId, name, manager: clean(payload.manager, 140), budgetXof: integer(payload.budgetXof), deadline: clean(payload.deadline, 20) }).returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateProjectProgress") {
@@ -197,7 +259,13 @@ export async function POST(request: Request) {
   if (action === "createIntervention") {
     const clientId = Number(payload.clientId); const title = clean(payload.title, 220);
     if (!clientId || !title) return error("Client et intervention obligatoires");
-    const [row] = await db.insert(interventions).values({ clientId, projectId: Number(payload.projectId) || null, title, interventionType: clean(payload.interventionType, 40) || "corrective", priority: clean(payload.priority, 20) || "normal", technician: clean(payload.technician, 140), scheduledAt: clean(payload.scheduledAt, 40), site: clean(payload.site, 220) }).returning();
+    const [client] = await db.select().from(clients).where(eq(clients.id, clientId)).limit(1);
+    if (!client) return error("Contact client introuvable", 404);
+    const siteId = Number(payload.siteId) || null;
+    const [selectedSite] = siteId ? await db.select().from(clientSites).where(eq(clientSites.id, siteId)).limit(1) : [];
+    if (selectedSite && selectedSite.companyId !== client.companyId) return error("Le site ne correspond pas au compte du client");
+    const siteLabel = selectedSite ? [selectedSite.name, selectedSite.address, selectedSite.city].filter(Boolean).join(" · ") : clean(payload.site, 220);
+    const [row] = await db.insert(interventions).values({ companyId: client.companyId, clientId, siteId, projectId: Number(payload.projectId) || null, title, interventionType: clean(payload.interventionType, 40) || "corrective", priority: clean(payload.priority, 20) || "normal", technician: clean(payload.technician, 140), scheduledAt: clean(payload.scheduledAt, 40), site: siteLabel }).returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateInterventionStatus") {
@@ -225,7 +293,30 @@ export async function POST(request: Request) {
   if (action === "createDocument") {
     const clientId = Number(payload.clientId); const title = clean(payload.title, 220); const kind = payload.kind === "invoice" ? "invoice" : "quote";
     if (!clientId || !title) return error("Client et objet obligatoires");
-    const [row] = await db.insert(documents).values({ clientId, dealId: Number(payload.dealId) || null, kind, number: ref(kind === "invoice" ? "FAC" : "DEV"), title, totalXof: integer(payload.totalXof), depositPercent: bounded(payload.depositPercent), dueDate: clean(payload.dueDate, 20), notes: clean(payload.notes, 2000), paymentToken: crypto.randomUUID().replaceAll("-", "") }).returning();
+    const [client] = await db.select().from(clients).where(eq(clients.id, clientId)).limit(1);
+    if (!client) return error("Contact client introuvable", 404);
+    const [row] = await db.insert(documents).values({ companyId: client.companyId, clientId, dealId: Number(payload.dealId) || null, kind, number: ref(kind === "invoice" ? "FAC" : "DEV"), title, totalXof: integer(payload.totalXof), depositPercent: bounded(payload.depositPercent), dueDate: clean(payload.dueDate, 20), notes: clean(payload.notes, 2000), paymentToken: crypto.randomUUID().replaceAll("-", "") }).returning();
+    return Response.json({ row }, { status: 201 });
+  }
+  if (action === "createDocumentFromIntervention") {
+    const interventionId = Number(payload.interventionId);
+    const [intervention] = await db.select().from(interventions).where(eq(interventions.id, interventionId)).limit(1);
+    if (!intervention) return error("Intervention introuvable", 404);
+    const kind = payload.kind === "invoice" ? "invoice" : "quote";
+    const title = clean(payload.title, 220) || `${kind === "invoice" ? "Facturation" : "Devis"} · ${intervention.title}`;
+    const [row] = await db.insert(documents).values({
+      companyId: intervention.companyId,
+      clientId: intervention.clientId,
+      kind,
+      number: ref(kind === "invoice" ? "FAC" : "DEV"),
+      title,
+      totalXof: integer(payload.totalXof),
+      depositPercent: bounded(payload.depositPercent),
+      dueDate: clean(payload.dueDate, 20),
+      notes: clean(payload.notes, 2000) || `Document créé depuis l’intervention #${intervention.id}.`,
+      paymentToken: crypto.randomUUID().replaceAll("-", ""),
+    }).returning();
+    await db.insert(interventionDocuments).values({ interventionId, documentId: row.id });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateDocumentStatus") {

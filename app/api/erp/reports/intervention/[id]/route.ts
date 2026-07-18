@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { getDb } from "../../../../../../db";
-import { attachments, clients, interventions, locationEvents, projects, signatures } from "../../../../../../db/schema";
+import { attachments, clients, companies, interventions, locationEvents, projects, signatures } from "../../../../../../db/schema";
 import { getBucket } from "../../../../../../lib/storage";
 import { getCrmUser } from "../../../../../crm/auth";
 
@@ -22,13 +22,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const db = getDb();
   const [intervention] = await db.select().from(interventions).where(eq(interventions.id, interventionId)).limit(1);
   if (!intervention) return Response.json({ error: "Intervention introuvable" }, { status: 404 });
-  const [[client], projectRows, positions, signed, files] = await Promise.all([
+  const [[client], companyRows, projectRows, positions, signed, files] = await Promise.all([
     db.select().from(clients).where(eq(clients.id, intervention.clientId)).limit(1),
+    intervention.companyId ? db.select().from(companies).where(eq(companies.id, intervention.companyId)).limit(1) : Promise.resolve([]),
     intervention.projectId ? db.select().from(projects).where(eq(projects.id, intervention.projectId)).limit(1) : Promise.resolve([]),
     db.select().from(locationEvents).where(eq(locationEvents.interventionId, interventionId)),
     db.select().from(signatures).where(eq(signatures.entityId, interventionId)),
     db.select().from(attachments).where(eq(attachments.entityId, interventionId)),
   ]);
+  const company = companyRows[0];
   const project = projectRows[0];
   const signature = signed.find(row => row.entityType === "intervention");
   const evidence = files.filter(row => row.entityType === "intervention");
@@ -51,7 +53,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const row = (label: string, value: unknown) => { page.drawText(label, { x: 38, y, size: 9, font: bold, color: navy }); page.drawText(text(value).slice(0, 84), { x: 165, y, size: 9, font: regular, color: gray }); y -= 18; };
   section("Informations générales");
   row("Objet", intervention.title);
-  row("Client", client?.company || client?.name);
+  row("Compte client", company?.name || client?.company || client?.name);
+  row("Contact", client?.name);
+  row("Adresse client", company?.address || "À renseigner");
   row("Projet", project?.name || "Hors projet");
   row("Site", intervention.site);
   row("Type / priorité", `${intervention.interventionType} / ${intervention.priority}`);

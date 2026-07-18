@@ -29,6 +29,13 @@
       "when": 1784401474106,
       "tag": "0003_fuzzy_katie_power",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1784402563610,
+      "tag": "0004_perpetual_jackal",
+      "breakpoints": true
     }
   ]
 }

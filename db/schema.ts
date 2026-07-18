@@ -1,13 +1,49 @@
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+export const companies = sqliteTable("companies", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  tier: text("tier").notNull().default(""),
+  category: text("category").notNull().default(""),
+  industry: text("industry").notNull().default(""),
+  website: text("website").notNull().default(""),
+  address: text("address").notNull().default(""),
+  country: text("country").notNull().default("Sénégal"),
+  priority: text("priority").notNull().default("normal"),
+  status: text("status").notNull().default("prospect"),
+  recommendedOffer: text("recommended_offer").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  externalSource: text("external_source").notNull().default(""),
+  externalKey: text("external_key").unique(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const clients = sqliteTable("clients", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   name: text("name").notNull(),
   company: text("company").notNull().default(""),
+  jobTitle: text("job_title").notNull().default(""),
   email: text("email").notNull().default(""),
+  secondaryEmail: text("secondary_email").notNull().default(""),
   phone: text("phone").notNull().default(""),
   status: text("status").notNull().default("prospect"),
+  externalSource: text("external_source").notNull().default(""),
+  externalKey: text("external_key").unique(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const clientSites = sqliteTable("client_sites", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  primaryContactId: integer("primary_contact_id").references(() => clients.id),
+  name: text("name").notNull(),
+  address: text("address").notNull().default(""),
+  city: text("city").notNull().default(""),
+  country: text("country").notNull().default("Sénégal"),
+  status: text("status").notNull().default("active"),
+  externalKey: text("external_key").unique(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -23,6 +59,7 @@ export const deals = sqliteTable("deals", {
 
 export const documents = sqliteTable("documents", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   clientId: integer("client_id").notNull().references(() => clients.id),
   dealId: integer("deal_id").references(() => deals.id),
   kind: text("kind").notNull().default("quote"),
@@ -64,6 +101,7 @@ export const quoteRequests = sqliteTable("quote_requests", {
 
 export const projects = sqliteTable("projects", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   clientId: integer("client_id").notNull().references(() => clients.id),
   name: text("name").notNull(),
   status: text("status").notNull().default("planned"),
@@ -77,7 +115,9 @@ export const projects = sqliteTable("projects", {
 
 export const interventions = sqliteTable("interventions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   clientId: integer("client_id").notNull().references(() => clients.id),
+  siteId: integer("site_id").references(() => clientSites.id),
   projectId: integer("project_id").references(() => projects.id),
   title: text("title").notNull(),
   interventionType: text("intervention_type").notNull().default("corrective"),
@@ -87,6 +127,13 @@ export const interventions = sqliteTable("interventions", {
   scheduledAt: text("scheduled_at").notNull().default(""),
   site: text("site").notNull().default(""),
   report: text("report").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const interventionDocuments = sqliteTable("intervention_documents", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  interventionId: integer("intervention_id").notNull().references(() => interventions.id),
+  documentId: integer("document_id").notNull().references(() => documents.id),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
