@@ -297,12 +297,25 @@ export const interventionDocuments = sqliteTable("intervention_documents", {
 export const maintenanceAssets = sqliteTable("maintenance_assets", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   clientId: integer("client_id").notNull().references(() => clients.id),
+  companyId: integer("company_id").references(() => companies.id),
+  siteId: integer("site_id").references(() => clientSites.id),
+  assetTypeId: integer("asset_type_id"),
+  uniqueCode: text("unique_code").notNull().default(""),
   name: text("name").notNull(),
   assetType: text("asset_type").notNull().default("equipment"),
   manufacturer: text("manufacturer").notNull().default(""),
   model: text("model").notNull().default(""),
   serialNumber: text("serial_number").notNull().default(""),
   location: text("location").notNull().default(""),
+  description: text("description").notNull().default(""),
+  supplierName: text("supplier_name").notNull().default(""),
+  acquisitionDate: text("acquisition_date").notNull().default(""),
+  commissioningDate: text("commissioning_date").notNull().default(""),
+  warrantyExpiresAt: text("warranty_expires_at").notNull().default(""),
+  purchasePriceXof: integer("purchase_price_xof").notNull().default(0),
+  attributesJson: text("attributes_json").notNull().default("{}"),
+  latitude: text("latitude").notNull().default(""),
+  longitude: text("longitude").notNull().default(""),
   maintenancePlan: text("maintenance_plan").notNull().default("preventive"),
   lastMaintenance: text("last_maintenance").notNull().default(""),
   nextMaintenance: text("next_maintenance").notNull().default(""),
@@ -313,6 +326,85 @@ export const maintenanceAssets = sqliteTable("maintenance_assets", {
   nextControlAt: text("next_control_at").notNull().default(""),
   complianceStatus: text("compliance_status").notNull().default("unknown"),
   qrToken: text("qr_token").unique(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("maintenance_assets_unique_code_idx").on(table.companyId, table.uniqueCode)]);
+
+export const assetTypes = sqliteTable("asset_types", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  icon: text("icon").notNull().default("equipment"),
+  description: text("description").notNull().default(""),
+  fieldsJson: text("fields_json").notNull().default("[]"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("asset_types_company_code_idx").on(table.companyId, table.code)]);
+
+export const assetTypeTemplateLinks = sqliteTable("asset_type_template_links", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  assetTypeId: integer("asset_type_id").notNull().references(() => assetTypes.id),
+  templateId: integer("template_id").notNull().references(() => inspectionTemplates.id),
+  required: integer("required", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("asset_type_template_pair_idx").on(table.assetTypeId, table.templateId)]);
+
+export const assetActions = sqliteTable("asset_actions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  actionType: text("action_type").notNull().default("maintenance"),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  status: text("status").notNull().default("open"),
+  priority: text("priority").notNull().default("normal"),
+  assignedTo: text("assigned_to").notNull().default(""),
+  dueDate: text("due_date").notNull().default(""),
+  completedAt: text("completed_at").notNull().default(""),
+  sourceType: text("source_type").notNull().default("manual"),
+  sourceId: integer("source_id"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const assetObservations = sqliteTable("asset_observations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  category: text("category").notNull().default("maintenance"),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  severity: text("severity").notNull().default("medium"),
+  status: text("status").notNull().default("open"),
+  reportedBy: text("reported_by").notNull(),
+  resolution: text("resolution").notNull().default(""),
+  resolvedAt: text("resolved_at").notNull().default(""),
+  offlineId: text("offline_id").unique(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const assetMaintenancePlans = sqliteTable("asset_maintenance_plans", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  name: text("name").notNull(),
+  triggerType: text("trigger_type").notNull().default("time"),
+  intervalValue: integer("interval_value").notNull().default(12),
+  intervalUnit: text("interval_unit").notNull().default("months"),
+  lastReading: integer("last_reading").notNull().default(0),
+  nextDueValue: integer("next_due_value").notNull().default(0),
+  nextDueDate: text("next_due_date").notNull().default(""),
+  templateId: integer("template_id").references(() => inspectionTemplates.id),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const assetUsageReadings = sqliteTable("asset_usage_readings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  readingType: text("reading_type").notNull().default("runtime"),
+  value: integer("value").notNull().default(0),
+  unit: text("unit").notNull().default("heures"),
+  source: text("source").notNull().default("manual"),
+  note: text("note").notNull().default(""),
+  capturedAt: text("captured_at").notNull(),
+  recordedBy: text("recorded_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -545,6 +637,7 @@ export const attachments = sqliteTable("attachments", {
   objectKey: text("object_key").notNull().unique(),
   contentType: text("content_type").notNull().default("application/octet-stream"),
   size: integer("size").notNull().default(0),
+  purpose: text("purpose").notNull().default("document"),
   uploadedBy: text("uploaded_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });

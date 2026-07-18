@@ -1061,18 +1061,43 @@ export async function POST(request: Request) {
   }
   if (action === "createAsset") {
     const clientId = Number(payload.clientId);
+    const siteId = Number(payload.siteId) || null;
     const name = clean(payload.name, 220);
     if (!clientId || !name) return error("Client et équipement obligatoires");
+    const [client] = await db
+      .select({ companyId: clients.companyId })
+      .from(clients)
+      .where(eq(clients.id, clientId))
+      .limit(1);
+    if (!client?.companyId) return error("Le client doit être rattaché à une entreprise");
+    if (siteId) {
+      const [site] = await db
+        .select({ companyId: clientSites.companyId })
+        .from(clientSites)
+        .where(eq(clientSites.id, siteId))
+        .limit(1);
+      if (!site || site.companyId !== client.companyId)
+        return error("Le site ne correspond pas à l’entreprise du client");
+    }
     const [row] = await db
       .insert(maintenanceAssets)
       .values({
         clientId,
+        companyId: client.companyId,
+        siteId,
+        uniqueCode:
+          clean(payload.uniqueCode, 80) ||
+          `AST-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`,
         name,
         assetType: clean(payload.assetType, 80) || "equipment",
         manufacturer: clean(payload.manufacturer, 100),
         model: clean(payload.model, 100),
         serialNumber: clean(payload.serialNumber, 100),
         location: clean(payload.location, 200),
+        description: clean(payload.description, 3000),
+        supplierName: clean(payload.supplierName, 160),
+        acquisitionDate: clean(payload.acquisitionDate, 20),
+        commissioningDate: clean(payload.commissioningDate, 20),
         maintenancePlan: clean(payload.maintenancePlan, 60) || "preventive",
         controlFamily: clean(payload.controlFamily, 80) || "vgp_lifting",
         controlFrequencyMonths: Math.min(

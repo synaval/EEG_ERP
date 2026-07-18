@@ -18,9 +18,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const entityType = url.searchParams.get("entityType") || "";
   const entityId = Number(url.searchParams.get("entityId"));
+  const purpose = url.searchParams.get("purpose") || "";
   if (!entityTypes.has(entityType) || !entityId) return Response.json({ error: "Cible invalide" }, { status: 400 });
   if (!(await canAccessEntity(session, entityType, entityId, "documents.read"))) return Response.json({ error: "Dossier hors de votre périmètre" }, { status: 403 });
-  const rows = await getDb().select().from(attachments).where(and(eq(attachments.entityType, entityType), eq(attachments.entityId, entityId))).orderBy(desc(attachments.id));
+  const rows = await getDb().select().from(attachments).where(and(eq(attachments.entityType, entityType), eq(attachments.entityId, entityId), ...(purpose ? [eq(attachments.purpose, purpose)] : []))).orderBy(desc(attachments.id));
   return Response.json({ attachments: rows.map(row => ({ ...row, url: `/api/erp/files/${row.id}` })) });
 }
 
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const entityType = String(form.get("entityType") || "");
   const entityId = Number(form.get("entityId"));
+  const purpose = String(form.get("purpose") || "document");
   const file = form.get("file");
   if (!entityTypes.has(entityType) || !entityId || !(file instanceof File)) return Response.json({ error: "Fichier ou cible invalide" }, { status: 400 });
   if (!(await canAccessEntity(session, entityType, entityId, "documents.write"))) return Response.json({ error: "Dépôt non autorisé" }, { status: 403 });
@@ -38,6 +40,7 @@ export async function POST(request: Request) {
   if (!allowedTypes.has(file.type)) return Response.json({ error: "Format de fichier non autorisé" }, { status: 415 });
   const objectKey = `${entityType}/${entityId}/${crypto.randomUUID()}-${safeObjectName(file.name)}`;
   await getBucket().put(objectKey, await file.arrayBuffer(), { httpMetadata: { contentType: file.type }, customMetadata: { uploadedBy: user.email } });
-  const [row] = await getDb().insert(attachments).values({ entityType, entityId, filename: file.name.slice(0, 220), objectKey, contentType: file.type, size: file.size, uploadedBy: user.email }).returning();
+  const safePurpose = ["document", "image", "evidence"].includes(purpose) ? purpose : "document";
+  const [row] = await getDb().insert(attachments).values({ entityType, entityId, filename: file.name.slice(0, 220), objectKey, contentType: file.type, size: file.size, purpose: safePurpose, uploadedBy: user.email }).returning();
   return Response.json({ attachment: { ...row, url: `/api/erp/files/${row.id}` } }, { status: 201 });
 }

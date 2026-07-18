@@ -17,6 +17,7 @@ import {
   queuedOperations,
 } from "../../lib/offline";
 import CompanyAdminPanel from "./CompanyAdminPanel";
+import AssetManagement from "./AssetManagement";
 
 type Client = {
   id: number;
@@ -216,8 +217,8 @@ const moduleCopy: Record<string, [string, string]> = {
     "Planification, affectation et suivi opérationnel",
   ],
   maintenance: [
-    "Parc & maintenance",
-    "Équipements clients et plans de maintenance",
+    "Actifs & maintenance",
+    "Cycle de vie, inspections, anomalies et maintenance préventive",
   ],
   production: [
     "Ordres de travail",
@@ -331,19 +332,11 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       },
     ],
     maintenance: [
-      { id: "overview", label: "Équipements", count: s.assets.length },
-      {
-        id: "due",
-        label: "Échéances",
-        count: s.assets.filter(
-          (row) => row.nextMaintenance && row.status !== "out_of_service",
-        ).length,
-      },
-      {
-        id: "operational",
-        label: "Opérationnels",
-        count: s.assets.filter((row) => row.status === "operational").length,
-      },
+      { id: "overview", label: "Actifs", count: s.assets.length },
+      { id: "actions", label: "Actions" },
+      { id: "inspections", label: "Inspections" },
+      { id: "plans", label: "Plans préventifs" },
+      { id: "types", label: "Paramètres" },
     ],
     production: [
       { id: "overview", label: "Tous les ordres", count: s.workOrders.length },
@@ -704,7 +697,7 @@ const moduleActions: Record<string, string[]> = {
   purchases: ["supplier", "purchaseOrder"],
   projects: ["project", "task"],
   field: ["intervention"],
-  maintenance: ["asset"],
+  maintenance: [],
   production: ["workOrder"],
   stock: ["inventory"],
   finance: ["expense", "journal", "account"],
@@ -802,7 +795,7 @@ function ModuleView({
       />
     );
   if (module === "maintenance")
-    return <Maintenance store={store} query={query} view={view} />;
+    return <Maintenance store={store} query={query} view={view} open={() => open("asset")} />;
   if (module === "production")
     return <Production store={store} query={query} post={post} view={view} />;
   if (module === "stock")
@@ -1824,107 +1817,14 @@ function Maintenance({
   store,
   query,
   view,
+  open,
 }: {
   store: Store;
   query: string;
   view: string;
+  open: () => void;
 }) {
-  const rows =
-    view === "due"
-      ? store.assets.filter(
-          (row) =>
-            (row.nextControlAt || row.nextMaintenance) &&
-            row.status !== "out_of_service",
-        )
-      : view === "operational"
-        ? store.assets.filter((row) => row.status === "operational")
-        : store.assets;
-  return (
-    <Panel
-      title={
-        view === "due"
-          ? "Échéances de contrôle"
-          : view === "operational"
-            ? "Équipements opérationnels"
-            : "Parc client & VGP"
-      }
-      note={`${rows.length} actifs affichés`}
-    >
-      <DataTable
-        query={query}
-        rows={rows}
-        empty="Aucun équipement dans cette vue"
-      >
-        <Col
-          title="Équipement"
-          render={(r) => (
-            <>
-              <b>{r.name}</b>
-              <small>
-                {[r.manufacturer, r.model, r.serialNumber]
-                  .filter(Boolean)
-                  .join(" · ") || "Sans identifiant"}
-              </small>
-            </>
-          )}
-        />
-        <Col
-          title="Client"
-          render={(r) =>
-            byId(store.clients, r.clientId)?.company ||
-            byId(store.clients, r.clientId)?.name
-          }
-        />
-        <Col title="Localisation" field="location" />
-        <Col
-          title="Contrôle"
-          render={(r) => (
-            <>
-              <span>{label(r.controlFamily)}</span>
-              <small>Tous les {r.controlFrequencyMonths || 12} mois</small>
-            </>
-          )}
-        />
-        <Col
-          title="Échéance VGP"
-          render={(r) =>
-            r.nextControlAt
-              ? String(r.nextControlAt).slice(0, 10)
-              : "À contrôler"
-          }
-        />
-        <Col
-          title="Conformité"
-          render={(r) => <Badge value={r.complianceStatus} />}
-        />
-        <Col
-          title="QR & macaron"
-          render={(r) =>
-            r.qrToken ? (
-              <div className="row-actions">
-                <a
-                  className="text-action"
-                  target="_blank"
-                  href={`/equipment/${r.qrToken}`}
-                >
-                  Vérifier
-                </a>
-                <a
-                  className="text-action"
-                  target="_blank"
-                  href={`/api/erp/assets/${r.id}/macaron`}
-                >
-                  Macaron
-                </a>
-              </div>
-            ) : (
-              "—"
-            )
-          }
-        />
-      </DataTable>
-    </Panel>
-  );
+  return <AssetManagement store={store} query={query} view={view} open={open} />;
 }
 
 function Production({
@@ -4252,12 +4152,14 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       ],
     },
     asset: {
-      title: "Ajouter un équipement",
+      title: "Ajouter un actif",
       action: "createAsset",
       submit: "Équipement",
       fields: [
         select("clientId", "Client", clients, true),
-        f("name", "Équipement", "text", true),
+        select("siteId", "Site client", sites),
+        f("uniqueCode", "ID unique"),
+        f("name", "Nom affiché", "text", true),
         select("assetType", "Type", [
           ["lifting_equipment", "Appareil de levage"],
           ["pressure_equipment", "Équipement sous pression"],
@@ -4268,6 +4170,10 @@ function formConfigs(s: Store): Record<string, FormConfig> {
         f("model", "Modèle"),
         f("serialNumber", "N° de série"),
         f("location", "Localisation"),
+        f("description", "Description", "textarea"),
+        f("supplierName", "Fournisseur"),
+        f("acquisitionDate", "Date d’acquisition", "date"),
+        f("commissioningDate", "Mise en service", "date"),
         select("maintenancePlan", "Plan", [
           ["regulatory", "Réglementaire / VGP"],
           ["preventive", "Préventif"],

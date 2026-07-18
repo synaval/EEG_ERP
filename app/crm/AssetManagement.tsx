@@ -1,0 +1,370 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { queueOperation } from "../../lib/offline";
+
+type Row = Record<string, string | number | boolean | null> & { id: number };
+type Asset = Row & {
+  name: string;
+  uniqueCode: string;
+  assetType: string;
+  assetTypeId: number | null;
+  companyId: number | null;
+  clientId: number;
+  siteId: number | null;
+  status: string;
+  manufacturer: string;
+  model: string;
+  serialNumber: string;
+  location: string;
+  complianceStatus: string;
+  qrToken: string | null;
+};
+type AssetType = Row & {
+  companyId: number;
+  code: string;
+  name: string;
+  icon: string;
+  fieldsJson: string;
+};
+type DashboardData = {
+  assets: Asset[];
+  assetTypes: AssetType[];
+  templates: Row[];
+  typeTemplateLinks: Row[];
+  companies: Row[];
+  sites: Row[];
+  actions: Row[];
+  inspections: Row[];
+  plans: Row[];
+  kpis: { totalAssets: number; openActions: number; inspections30d: number };
+  onboarding: { types: boolean; assets: boolean; templates: boolean };
+};
+type Store = {
+  companies: Row[];
+  clients: Array<Row & { name: string; company: string; companyId: number | null }>;
+  clientSites: Row[];
+  assets: Row[];
+};
+
+const labels: Record<string, string> = {
+  operational: "Opérationnel",
+  maintenance: "En maintenance",
+  attention: "À surveiller",
+  out_of_service: "Hors service",
+  archived: "Archivé",
+  open: "Ouvert",
+  in_progress: "En cours",
+  completed: "Terminé",
+  resolved: "Résolu",
+  compliant: "Conforme",
+  non_compliant: "Non conforme",
+  unknown: "À contrôler",
+  danger: "Danger",
+  celebration: "Célébration",
+  material_damage: "Dégâts matériels",
+  near_miss: "Évité de justesse",
+  incident: "Incident",
+  quality: "Problème de qualité",
+  time: "Temps",
+  runtime: "Heures de fonctionnement",
+  odometer: "Odomètre",
+  cycles: "Cycles",
+};
+const display = (value: unknown) => labels[String(value)] || String(value || "—");
+const date = (value: unknown) => value ? new Date(String(value)).toLocaleDateString("fr-FR") : "—";
+const byId = <T extends { id: number }>(rows: T[], id: unknown) => rows.find((row) => row.id === Number(id));
+const emptyData: DashboardData = {
+  assets: [], assetTypes: [], templates: [], typeTemplateLinks: [], companies: [], sites: [], actions: [], inspections: [], plans: [],
+  kpis: { totalAssets: 0, openActions: 0, inspections30d: 0 },
+  onboarding: { types: false, assets: false, templates: false },
+};
+
+async function jsonPost(payload: Record<string, unknown>) {
+  const response = await fetch("/api/erp/assets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await response.json() as { error?: string };
+  if (!response.ok) throw new Error(body.error || "L’opération a échoué");
+  return body;
+}
+
+export default function AssetManagement({ store, query, view, open }: { store: Store; query: string; view: string; open: () => void }) {
+  const [data, setData] = useState<DashboardData>(emptyData);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
+  const [profileId, setProfileId] = useState<number | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/erp/assets", { cache: "no-store" });
+      const body = await response.json() as DashboardData & { error?: string };
+      if (!response.ok) throw new Error(body.error || "Chargement impossible");
+      setData(body);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Chargement impossible");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    const initial = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(initial);
+  }, [load, store.assets.length]);
+
+  const filtered = useMemo(() => {
+    const needle = `${query} ${search}`.trim().toLowerCase();
+    return data.assets.filter((asset) => {
+      const matchText = !needle || [asset.uniqueCode, asset.name, asset.assetType, asset.manufacturer, asset.model, asset.serialNumber, asset.location]
+        .some((value) => String(value || "").toLowerCase().includes(needle));
+      return matchText && (!typeFilter || String(asset.assetTypeId) === typeFilter) && (!statusFilter || asset.status === statusFilter);
+    });
+  }, [data.assets, query, search, typeFilter, statusFilter]);
+
+  if (loading) return <div className="asset-loading">Chargement du parc d’actifs…</div>;
+  return (
+    <div className="asset-module">
+      {error && <div className="asset-alert" role="alert">{error}</div>}
+      {view === "overview" && (
+        <>
+          <section className="asset-onboarding" aria-label="Démarrage de la gestion des actifs">
+            <header><div><small>MISE EN ROUTE</small><h2>Gérez vos actifs en trois étapes</h2></div><span>{Object.values(data.onboarding).filter(Boolean).length}/3 complétées</span></header>
+            <div className="asset-onboarding-grid">
+              <OnboardingStep done={data.onboarding.types} number="1" title="Créer des types d’actif" text="Définissez les caractéristiques à suivre pour chaque famille." />
+              <OnboardingStep done={data.onboarding.assets} number="2" title="Ajouter les actifs" text="Créez-les unitairement ou importez votre parc au format CSV." />
+              <OnboardingStep done={data.onboarding.templates} number="3" title="Associer les inspections" text="Reliez chaque type à une checklist de contrôle traçable." />
+            </div>
+          </section>
+          <section className="asset-kpis" aria-label="Indicateurs des actifs">
+            <Kpi icon="◇" value={data.kpis.totalAssets} label="Total des actifs" tone="blue" />
+            <Kpi icon="!" value={data.kpis.openActions} label="Actions ouvertes" tone="orange" />
+            <Kpi icon="✓" value={data.kpis.inspections30d} label="Inspections · 30 jours" tone="green" />
+          </section>
+          <section className="asset-list-card">
+            <header className="asset-list-head">
+              <div><small>PARC CENTRALISÉ</small><h2>Actifs</h2><p>{filtered.length} actif{filtered.length > 1 ? "s" : ""} affiché{filtered.length > 1 ? "s" : ""}</p></div>
+              <div className="asset-head-actions">
+                <div className="asset-add-menu">
+                  <button className="asset-primary" onClick={() => setMenuOpen((value) => !value)}>+ Ajouter un actif <span>⌄</span></button>
+                  {menuOpen && <div className="asset-popover"><button onClick={() => { setMenuOpen(false); open(); }}>Ajout unitaire</button><button onClick={() => { setMenuOpen(false); setImportOpen(true); }}>Importer un CSV</button></div>}
+                </div>
+              </div>
+            </header>
+            <div className="asset-filters">
+              <label><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par ID, nom, série ou site" /></label>
+              <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} aria-label="Filtrer par type"><option value="">Tous les types</option>{data.assetTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select>
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filtrer par statut"><option value="">Tous les statuts</option><option value="operational">Opérationnel</option><option value="maintenance">En maintenance</option><option value="attention">À surveiller</option><option value="out_of_service">Hors service</option></select>
+            </div>
+            {selected.length > 0 && <div className="asset-bulk"><b>{selected.length} sélectionné{selected.length > 1 ? "s" : ""}</b><a href={`/api/erp/assets/${selected[0]}/macaron`} target="_blank">Créer le macaron QR</a><button onClick={() => setSelected([])}>Tout effacer</button></div>}
+            <div className="asset-table-wrap">
+              <table className="asset-table">
+                <thead><tr><th><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length > 0 && selected.length === filtered.length} onChange={(event) => setSelected(event.target.checked ? filtered.map((asset) => asset.id) : [])} /></th><th>Actif</th><th>Type</th><th>Site / position</th><th>Statut</th><th>Dernier contrôle</th><th>Actions ouvertes</th><th>QR / VGP</th></tr></thead>
+                <tbody>{filtered.map((asset) => {
+                  const openActions = data.actions.filter((action) => Number(action.assetId) === asset.id && action.status !== "completed").length;
+                  const lastInspection = data.inspections.find((inspection) => Number(inspection.assetId) === asset.id);
+                  return <tr key={asset.id} onDoubleClick={() => setProfileId(asset.id)}>
+                    <td><input type="checkbox" aria-label={`Sélectionner ${asset.name}`} checked={selected.includes(asset.id)} onChange={(event) => setSelected((current) => event.target.checked ? [...current, asset.id] : current.filter((id) => id !== asset.id))} /></td>
+                    <td><button className="asset-name" onClick={() => setProfileId(asset.id)}><span className="asset-thumb">{asset.assetType?.toLowerCase().includes("extinct") ? "🧯" : "⚙"}</span><span><b>{asset.name}</b><small>{asset.uniqueCode || `AST-${asset.id}`}</small></span></button></td>
+                    <td>{byId(data.assetTypes, asset.assetTypeId)?.name || asset.assetType}</td>
+                    <td><b>{byId(data.sites, asset.siteId)?.name || "Site non défini"}</b><small>{asset.location || "Position non renseignée"}</small></td>
+                    <td><Status value={asset.status} /></td>
+                    <td>{lastInspection ? date(lastInspection.completedAt) : <i>— Non inspecté</i>}</td>
+                    <td><button className="asset-count" onClick={() => setProfileId(asset.id)}>{openActions}</button></td>
+                    <td><div className="asset-links">{asset.qrToken && <a href={`/equipment/${asset.qrToken}`} target="_blank">QR</a>}<a href={`/api/erp/assets/${asset.id}/macaron`} target="_blank">Macaron</a></div></td>
+                  </tr>;
+                })}</tbody>
+              </table>
+              {!filtered.length && <Empty icon="◇" title="Aucun actif trouvé" text="Ajustez vos filtres ou ajoutez le premier actif de ce parc." action="Ajouter un actif" onAction={open} />}
+            </div>
+          </section>
+        </>
+      )}
+      {view === "actions" && <OperationsList title="Actions ouvertes" rows={data.actions} assets={data.assets} columns={["priority", "status", "dueDate"]} empty="Aucune action ouverte sur le parc." onAsset={setProfileId} />}
+      {view === "inspections" && <OperationsList title="Inspections récentes" rows={data.inspections} assets={data.assets} columns={["verdict", "status", "completedAt"]} empty="Aucune inspection sur les 30 derniers jours." onAsset={setProfileId} />}
+      {view === "plans" && <OperationsList title="Plans de maintenance préventive" rows={data.plans} assets={data.assets} columns={["triggerType", "nextDueDate", "nextDueValue"]} empty="Aucun plan préventif paramétré." onAsset={setProfileId} />}
+      {view === "types" && <AssetSettings data={data} refresh={load} />}
+      {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} />}
+      {importOpen && <ImportAssets data={data} store={store} close={() => setImportOpen(false)} done={() => { setImportOpen(false); void load(); }} />}
+    </div>
+  );
+}
+
+function OnboardingStep({ done, number, title, text }: { done: boolean; number: string; title: string; text: string }) {
+  return <article className={done ? "done" : ""}><span>{done ? "✓" : number}</span><div><h3>{title}</h3><p>{text}</p></div></article>;
+}
+function Kpi({ icon, value, label, tone }: { icon: string; value: number; label: string; tone: string }) {
+  return <article className={tone}><span>{icon}</span><div><b>{value}</b><small>{label}</small></div></article>;
+}
+function Status({ value }: { value: unknown }) {
+  return <span className={`asset-status status-${String(value || "unknown")}`}>{display(value)}</span>;
+}
+function Empty({ icon, title, text, action, onAction }: { icon: string; title: string; text: string; action?: string; onAction?: () => void }) {
+  return <div className="asset-empty"><span>{icon}</span><h3>{title}</h3><p>{text}</p>{action && onAction && <button onClick={onAction}>+ {action}</button>}</div>;
+}
+
+function OperationsList({ title, rows, assets, columns, empty, onAsset }: { title: string; rows: Row[]; assets: Asset[]; columns: string[]; empty: string; onAsset: (id: number) => void }) {
+  return <section className="asset-list-card asset-operations"><header><div><small>SUIVI OPÉRATIONNEL</small><h2>{title}</h2></div><span>{rows.length} enregistrement{rows.length > 1 ? "s" : ""}</span></header>
+    {rows.length ? <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Actif</th><th>Désignation</th>{columns.map((column) => <th key={column}>{display(column)}</th>)}</tr></thead><tbody>{rows.map((row) => { const asset = byId(assets, row.assetId); return <tr key={row.id}><td><button className="asset-row-link" onClick={() => asset && onAsset(asset.id)}>{asset?.name || `Actif #${row.assetId}`}</button></td><td>{String(row.title || row.name || row.templateName || "—")}</td>{columns.map((column) => <td key={column}>{column.toLowerCase().includes("date") ? date(row[column]) : display(row[column])}</td>)}</tr>; })}</tbody></table></div> : <Empty icon="✓" title={empty} text="Les nouveaux éléments apparaîtront ici automatiquement." />}
+  </section>;
+}
+
+function AssetSettings({ data, refresh }: { data: DashboardData; refresh: () => Promise<void> }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submitType(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try { await jsonPost({ action: "createType", ...values }); event.currentTarget.reset(); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Création impossible"); } finally { setBusy(false); }
+  }
+  async function link(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try { await jsonPost({ action: "linkTemplate", ...values }); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Association impossible"); } finally { setBusy(false); }
+  }
+  return <div className="asset-settings">
+    {error && <div className="asset-alert">{error}</div>}
+    <section className="asset-list-card"><header><div><small>RÉFÉRENTIEL</small><h2>Types d’actif</h2><p>Définissez les champs techniques propres à chaque famille.</p></div></header>
+      <div className="asset-settings-grid"><form className="asset-form" onSubmit={submitType}><h3>Créer un type</h3><label>Entreprise<select name="companyId" required><option value="">Sélectionner</option>{data.companies.map((company) => <option key={company.id} value={company.id}>{String(company.name)}</option>)}</select></label><div className="asset-form-row"><label>Code<input name="code" required placeholder="EXTINCTEUR" /></label><label>Nom<input name="name" required placeholder="Extincteur" /></label></div><label>Champs personnalisés<textarea name="fields" rows={3} placeholder="Classe de feu, Agent extincteur, Capacité" /></label><label>Description<textarea name="description" rows={3} /></label><button className="asset-primary" disabled={busy}>Créer le type</button></form>
+      <div className="asset-type-list">{data.assetTypes.map((type) => <article key={type.id}><span>⚙</span><div><b>{type.name}</b><small>{type.code}</small><p>{JSON.parse(type.fieldsJson || "[]").join(" · ") || "Aucun champ spécifique"}</p></div></article>)}{!data.assetTypes.length && <Empty icon="⚙" title="Aucun type" text="Créez votre première famille d’actifs." />}</div></div>
+    </section>
+    <section className="asset-list-card"><header><div><small>INSPECTIONS</small><h2>Associer une checklist</h2><p>Chaque actif du type héritera du modèle de contrôle.</p></div></header><form className="asset-inline-form" onSubmit={link}><select name="assetTypeId" required><option value="">Type d’actif</option>{data.assetTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select><select name="templateId" required><option value="">Modèle d’inspection</option>{data.templates.map((template) => <option key={template.id} value={template.id}>{String(template.name)}</option>)}</select><button className="asset-primary" disabled={busy}>Associer</button></form>
+      <div className="asset-link-list">{data.typeTemplateLinks.map((link) => <span key={link.id}>{byId(data.assetTypes, link.assetTypeId)?.name} → {String(byId(data.templates, link.templateId)?.name || "Modèle")}</span>)}</div>
+    </section>
+  </div>;
+}
+
+function ImportAssets({ data, store, close, done }: { data: DashboardData; store: Store; close: () => void; done: () => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [companyId, setCompanyId] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    const response = await fetch("/api/erp/assets/import", { method: "POST", body: new FormData(event.currentTarget) });
+    const body = await response.json() as { error?: string; created?: number; errors?: Array<{ line: number; message: string }> };
+    setBusy(false);
+    if (!response.ok) return setError(body.error || body.errors?.[0]?.message || "Import impossible");
+    done();
+  }
+  return <div className="asset-modal-bg" onMouseDown={(event) => event.target === event.currentTarget && close()}><section className="asset-dialog"><header><div><small>IMPORT GROUPÉ</small><h2>Importer des actifs</h2></div><button onClick={close} aria-label="Fermer">×</button></header><form className="asset-form" onSubmit={submit}><div className="asset-import-note"><b>Colonnes acceptées</b><span>code, name, manufacturer, model, serialNumber, location, status</span><small>Séparateur virgule ou point-virgule · 500 lignes maximum.</small></div>{error && <div className="asset-alert">{error}</div>}<label>Entreprise<select name="companyId" required value={companyId} onChange={(event) => setCompanyId(event.target.value)}><option value="">Sélectionner</option>{data.companies.map((company) => <option key={company.id} value={company.id}>{String(company.name)}</option>)}</select></label><label>Client<select name="clientId" required><option value="">Sélectionner</option>{store.clients.filter((client) => String(client.companyId) === companyId).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label>Site<select name="siteId"><option value="">Non défini</option>{data.sites.filter((site) => String(site.companyId) === companyId).map((site) => <option key={site.id} value={site.id}>{String(site.name)}</option>)}</select></label><label>Type d’actif<select name="assetTypeId"><option value="">Type indiqué dans le CSV</option>{data.assetTypes.filter((type) => String(type.companyId) === companyId).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label><label className="asset-dropzone"><input type="file" name="file" accept=".csv,text/csv" required /><span>⇧</span><b>Glissez votre fichier CSV ici</b><small>ou cliquez pour le parcourir</small></label><button className="asset-primary" disabled={busy}>{busy ? "Import en cours…" : "Importer le parc"}</button></form></section></div>;
+}
+
+type AssetDetail = {
+  asset: Asset & Record<string, unknown>;
+  assetType: AssetType | null;
+  client: Row | null;
+  site: Row | null;
+  actions: Row[];
+  observations: Row[];
+  plans: Row[];
+  usage: Row[];
+  inspections: Row[];
+  attachments: Row[];
+  auditEvents: Row[];
+};
+
+const profileTabs = ["overview", "activity", "details", "documents", "images", "maintenance", "usage", "observations"] as const;
+const profileLabels: Record<string, string> = { overview: "Vue d’ensemble", activity: "Activité", details: "Détails", documents: "Documents", images: "Images", maintenance: "Maintenance", usage: "Utilisation", observations: "Observations" };
+
+function AssetProfile({ assetId, close, refreshDashboard }: { assetId: number; close: () => void; refreshDashboard: () => Promise<void> }) {
+  const [detail, setDetail] = useState<AssetDetail | null>(null);
+  const [tab, setTab] = useState<(typeof profileTabs)[number]>("overview");
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    const response = await fetch(`/api/erp/assets?assetId=${assetId}`, { cache: "no-store" });
+    const body = await response.json() as AssetDetail & { error?: string };
+    if (!response.ok) return setError(body.error || "Chargement impossible");
+    setDetail(body); setError("");
+  }, [assetId]);
+  useEffect(() => {
+    const initial = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(initial);
+  }, [load]);
+  async function mutate(payload: Record<string, unknown>) {
+    try { await jsonPost({ ...payload, assetId }); await load(); await refreshDashboard(); return true; } catch (reason) { setError(reason instanceof Error ? reason.message : "Opération impossible"); return false; }
+  }
+  if (!detail) return <div className="asset-modal-bg"><section className="asset-profile asset-profile-loading">{error || "Chargement de la fiche actif…"}</section></div>;
+  const { asset } = detail;
+  return <div className="asset-modal-bg asset-profile-bg"><section className="asset-profile" role="dialog" aria-modal="true" aria-label={`Fiche ${asset.name}`}>
+    <header className="asset-profile-head"><button className="asset-back" onClick={close}>← <span>Actifs</span></button><div className="asset-profile-identity"><span className="asset-profile-photo">{asset.assetType?.toLowerCase().includes("extinct") ? "🧯" : "⚙"}</span><div><small>{asset.uniqueCode || `AST-${asset.id}`}</small><h2>{asset.name}</h2><p>{detail.assetType?.name || asset.assetType} · {String(detail.site?.name || "Site non défini")}</p></div></div><div className="asset-profile-actions"><Status value={asset.status} />{asset.qrToken && <a href={`/equipment/${asset.qrToken}`} target="_blank">Ouvrir le QR</a>}<button onClick={close} aria-label="Fermer">×</button></div></header>
+    <nav className="asset-profile-tabs" aria-label="Sections de l’actif">{profileTabs.map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{profileLabels[item]}{item === "maintenance" && <small>NOUVEAU</small>}</button>)}</nav>
+    {error && <div className="asset-alert">{error}</div>}
+    <div className="asset-profile-body">
+      {tab === "overview" && <Overview detail={detail} change={setTab} mutate={mutate} />}
+      {tab === "activity" && <Activity detail={detail} mutate={mutate} />}
+      {tab === "details" && <Details detail={detail} mutate={mutate} />}
+      {tab === "documents" && <Files detail={detail} purpose="document" load={load} />}
+      {tab === "images" && <Files detail={detail} purpose="image" load={load} />}
+      {tab === "maintenance" && <MaintenancePlans detail={detail} mutate={mutate} />}
+      {tab === "usage" && <Usage detail={detail} mutate={mutate} />}
+      {tab === "observations" && <Observations detail={detail} mutate={mutate} load={load} />}
+    </div>
+  </section></div>;
+}
+
+function Overview({ detail, change, mutate }: { detail: AssetDetail; change: (tab: (typeof profileTabs)[number]) => void; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+  const openActions = detail.actions.filter((action) => action.status !== "completed");
+  const openObservations = detail.observations.filter((observation) => observation.status !== "resolved");
+  const images = detail.attachments.filter((file) => file.purpose === "image");
+  const documents = detail.attachments.filter((file) => file.purpose !== "image");
+  return <div className="asset-overview-grid">
+    <section className="asset-card asset-position"><CardTitle title="Position" /><div>{detail.asset.latitude && detail.asset.longitude ? <><span className="map-pin">⌖</span><h3>{detail.asset.latitude}, {detail.asset.longitude}</h3><a href={`https://www.google.com/maps?q=${detail.asset.latitude},${detail.asset.longitude}`} target="_blank">Ouvrir la carte</a></> : <Empty icon="⌖" title="Position non disponible" text="Elle peut être renseignée lors d’une inspection ou depuis la fiche Détails." />}</div></section>
+    <section className="asset-card"><CardTitle title="État opérationnel" /><div className="asset-health"><Status value={detail.asset.status} /><Status value={detail.asset.complianceStatus} /><p>Prochain contrôle : <b>{date(detail.asset.nextControlAt || detail.asset.nextMaintenance)}</b></p><a href={`/api/erp/assets/${detail.asset.id}/macaron`} target="_blank">Télécharger le macaron QR</a></div></section>
+    <section className="asset-card"><CardTitle title="Activité" action="Voir tout" onAction={() => change("activity")} /><div className="asset-mini-tabs"><b>À faire · {openActions.length}</b><span>Terminé · {detail.actions.length - openActions.length}</span></div>{openActions.length ? openActions.slice(0, 3).map((action) => <article className="asset-mini-row" key={action.id}><span>!</span><div><b>{String(action.title)}</b><small>{date(action.dueDate)}</small></div><button onClick={() => void mutate({ action: "completeAction", actionId: action.id })}>Terminer</button></article>) : <Empty icon="✓" title="Aucune action en attente" text="Les inspections et plans préventifs alimentent cette liste." />}</section>
+    <section className="asset-card"><CardTitle title="Images" action="Voir tout" onAction={() => change("images")} />{images.length ? <div className="asset-image-preview">{images.slice(0, 4).map((file) => <img key={file.id} src={String(file.url)} alt={String(file.filename)} />)}</div> : <Empty icon="▧" title="Aucune image" text="Documentez l’état de l’actif au fil du temps." action="Ajouter" onAction={() => change("images")} />}</section>
+    <section className="asset-card"><CardTitle title="Documents" action="Voir tout" onAction={() => change("documents")} />{documents.length ? documents.slice(0, 4).map((file) => <a className="asset-file-row" key={file.id} href={String(file.url)} target="_blank"><span>▤</span><b>{String(file.filename)}</b><small>{Math.round(Number(file.size) / 1024)} Ko</small></a>) : <Empty icon="▤" title="Aucun document" text="Ajoutez notices, contrats et certificats de conformité." action="Ajouter" onAction={() => change("documents")} />}</section>
+    <section className="asset-card"><CardTitle title="Observations" action="Voir tout" onAction={() => change("observations")} />{openObservations.length ? openObservations.slice(0, 4).map((observation) => <article className="asset-mini-row" key={observation.id}><span>△</span><div><b>{String(observation.title)}</b><small>{display(observation.category)} · {date(observation.createdAt)}</small></div></article>) : <Empty icon="△" title="Aucune observation ouverte" text="Les anomalies actives liées à cet actif apparaîtront ici." action="Signaler" onAction={() => change("observations")} />}</section>
+  </div>;
+}
+function CardTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) { return <header className="asset-card-title"><h3>{title}</h3>{action && <button onClick={onAction}>{action}</button>}</header>; }
+
+function Activity({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+  const todo = detail.actions.filter((action) => action.status !== "completed");
+  const done = detail.actions.filter((action) => action.status === "completed");
+  const [adding, setAdding] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (await mutate({ action: "createAction", ...Object.fromEntries(new FormData(event.currentTarget).entries()) })) { event.currentTarget.reset(); setAdding(false); } }
+  return <div className="asset-section"><div className="asset-section-head"><div><small>TRAVAIL À RÉALISER</small><h2>Activité</h2></div><button className="asset-primary" onClick={() => setAdding(!adding)}>+ Ajouter une action</button></div>{adding && <form className="asset-inline-editor" onSubmit={submit}><input name="title" required placeholder="Action à réaliser" /><select name="priority"><option value="normal">Priorité normale</option><option value="high">Haute</option><option value="critical">Critique</option></select><input name="dueDate" type="date" /><input name="assignedTo" placeholder="Responsable" /><button>Enregistrer</button></form>}<div className="asset-columns"><TaskColumn title="À faire" rows={todo} empty="Aucune action à traiter" complete={(id) => void mutate({ action: "completeAction", actionId: id })} /><TaskColumn title="Terminé" rows={done} empty="Aucune action terminée" /></div></div>;
+}
+function TaskColumn({ title, rows, empty, complete }: { title: string; rows: Row[]; empty: string; complete?: (id: number) => void }) { return <section className="asset-task-column"><h3>{title}<span>{rows.length}</span></h3>{rows.map((row) => <article key={row.id}><div><Status value={row.priority} /><h4>{String(row.title)}</h4><p>{String(row.description || "Aucun détail")}</p><small>{row.assignedTo ? `Responsable : ${row.assignedTo}` : "Non affectée"} · {date(row.dueDate || row.completedAt)}</small></div>{complete && <button onClick={() => complete(row.id)}>✓ Terminer</button>}</article>)}{!rows.length && <Empty icon="✓" title={empty} text="Cette colonne se met à jour automatiquement." />}</section>; }
+
+function Details({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+  const asset = detail.asset;
+  const customFields = (() => { try { return JSON.parse(detail.assetType?.fieldsJson || "[]") as string[]; } catch { return []; } })();
+  const attributes = (() => { try { return JSON.parse(String(asset.attributesJson || "{}")) as Record<string, string>; } catch { return {}; } })();
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const attr = Object.fromEntries(customFields.map((field) => [field, form.get(`attr-${field}`) || ""])); await mutate({ action: "updateAsset", ...Object.fromEntries(form.entries()), attributes: attr }); }
+  return <form className="asset-detail-form" onSubmit={submit}><div className="asset-section-head"><div><small>CARACTÉRISTIQUES</small><h2>Détails de l’actif</h2></div><button className="asset-primary">Enregistrer les modifications</button></div><div className="asset-detail-grid"><section className="asset-card"><CardTitle title="Résumé" /><label>ID unique<input name="uniqueCode" defaultValue={asset.uniqueCode} required /></label><label>Nom affiché<input name="name" defaultValue={asset.name} required /></label><label>Statut<select name="status" defaultValue={asset.status}><option value="operational">Opérationnel</option><option value="maintenance">En maintenance</option><option value="attention">À surveiller</option><option value="out_of_service">Hors service</option><option value="archived">Archivé</option></select></label><label>Localisation<input name="location" defaultValue={asset.location} /></label><label>Description<textarea name="description" rows={4} defaultValue={String(asset.description || "")} /></label></section><section className="asset-card"><CardTitle title="Technique" /><label>Fabricant<input name="manufacturer" defaultValue={asset.manufacturer} /></label><label>Modèle<input name="model" defaultValue={asset.model} /></label><label>Numéro de série<input name="serialNumber" defaultValue={asset.serialNumber} /></label><label>Fournisseur<input name="supplierName" defaultValue={String(asset.supplierName || "")} /></label><div className="asset-form-row"><label>Latitude<input name="latitude" defaultValue={String(asset.latitude || "")} /></label><label>Longitude<input name="longitude" defaultValue={String(asset.longitude || "")} /></label></div></section><section className="asset-card"><CardTitle title="Acquisition" /><label>Date d’acquisition<input type="date" name="acquisitionDate" defaultValue={String(asset.acquisitionDate || "").slice(0, 10)} /></label><label>Mise en service<input type="date" name="commissioningDate" defaultValue={String(asset.commissioningDate || "").slice(0, 10)} /></label><label>Fin de garantie<input type="date" name="warrantyExpiresAt" defaultValue={String(asset.warrantyExpiresAt || "").slice(0, 10)} /></label><label>Prix d’achat (FCFA)<input type="number" name="purchasePriceXof" defaultValue={Number(asset.purchasePriceXof || 0)} /></label></section><section className="asset-card"><CardTitle title={detail.assetType?.name || "Données spécifiques"} />{customFields.map((field) => <label key={field}>{field}<input name={`attr-${field}`} defaultValue={attributes[field] || ""} placeholder="— Non défini" /></label>)}{!customFields.length && <Empty icon="⚙" title="Aucun champ spécifique" text="Ajoutez des champs depuis Paramètres > Types d’actif." />}</section></div></form>;
+}
+
+function Files({ detail, purpose, load }: { detail: AssetDetail; purpose: "document" | "image"; load: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const files = detail.attachments.filter((file) => purpose === "image" ? file.purpose === "image" : file.purpose !== "image");
+  async function upload(file: File) { setBusy(true); setError(""); const form = new FormData(); form.set("entityType", "asset"); form.set("entityId", String(detail.asset.id)); form.set("purpose", purpose); form.set("file", file); try { const response = await fetch("/api/erp/files", { method: "POST", body: form }); const body = await response.json() as { error?: string }; if (!response.ok) throw new Error(body.error || "Dépôt impossible"); await load(); } catch (reason) { setError(navigator.onLine ? (reason instanceof Error ? reason.message : "Dépôt impossible") : "Le dépôt de fichiers nécessite une connexion. Vos autres saisies restent disponibles hors ligne."); } finally { setBusy(false); } }
+  return <div className="asset-section"><div className="asset-section-head"><div><small>COFFRE-FORT NUMÉRIQUE</small><h2>{purpose === "image" ? "Galerie d’images" : "Documents de l’actif"}</h2></div></div>{error && <div className="asset-alert">{error}</div>}<label className="asset-dropzone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void upload(file); }}><input type="file" accept={purpose === "image" ? "image/*" : ".pdf,.docx,.xlsx,.csv,image/*"} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} /><span>{purpose === "image" ? "▧" : "⇧"}</span><b>{busy ? "Téléversement…" : "Glissez vos fichiers ici"}</b><small>ou cliquez pour parcourir · 15 Mo maximum</small></label>{files.length ? <div className={purpose === "image" ? "asset-gallery" : "asset-file-grid"}>{files.map((file) => purpose === "image" ? <a href={String(file.url)} target="_blank" key={file.id}><img src={String(file.url)} alt={String(file.filename)} /><b>{String(file.filename)}</b><small>{date(file.createdAt)}</small></a> : <a href={String(file.url)} target="_blank" key={file.id}><span>▤</span><div><b>{String(file.filename)}</b><small>{Math.round(Number(file.size) / 1024)} Ko · {date(file.createdAt)}</small></div></a>)}</div> : <Empty icon={purpose === "image" ? "▧" : "▤"} title={purpose === "image" ? "Aucune image" : "Aucun document"} text="Les fichiers ajoutés apparaîtront ici avec leur historique." />}</div>;
+}
+
+function MaintenancePlans({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+  const [adding, setAdding] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (await mutate({ action: "createMaintenancePlan", ...Object.fromEntries(new FormData(event.currentTarget).entries()) })) { event.currentTarget.reset(); setAdding(false); } }
+  return <div className="asset-section"><div className="asset-section-head"><div><small>PRÉVENTIF AUTOMATISÉ</small><h2>Plans de maintenance</h2><p>Déclenchement par date, heures de fonctionnement ou odomètre.</p></div><button className="asset-primary" onClick={() => setAdding(!adding)}>+ Nouveau plan</button></div>{adding && <form className="asset-inline-editor" onSubmit={submit}><input name="name" required placeholder="Ex. Révision annuelle" /><select name="triggerType"><option value="time">Intervalle de temps</option><option value="runtime">Heures de fonctionnement</option><option value="odometer">Odomètre</option></select><input name="intervalValue" type="number" min="1" defaultValue="12" /><select name="intervalUnit"><option value="months">Mois</option><option value="days">Jours</option><option value="weeks">Semaines</option><option value="years">Années</option></select><input name="nextDueDate" type="date" /><button>Créer le plan</button></form>}<div className="asset-plan-grid">{detail.plans.map((plan) => <article key={plan.id}><span>↻</span><div><h3>{String(plan.name)}</h3><Status value={plan.active ? "operational" : "archived"} /><p>Déclencheur : <b>{display(plan.triggerType)}</b></p><p>Intervalle : <b>{String(plan.intervalValue)} {String(plan.intervalUnit)}</b></p><p>Prochaine échéance : <b>{plan.triggerType === "time" ? date(plan.nextDueDate) : `${plan.nextDueValue || "—"} ${plan.intervalUnit}`}</b></p></div></article>)}{!detail.plans.length && <Empty icon="↻" title="Aucun plan préventif" text="Créez un plan pour anticiper les opérations et réduire les arrêts." action="Créer un plan" onAction={() => setAdding(true)} />}</div></div>;
+}
+
+function Usage({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (await mutate({ action: "recordUsage", ...Object.fromEntries(new FormData(event.currentTarget).entries()) })) event.currentTarget.reset(); }
+  const max = Math.max(...detail.usage.map((row) => Number(row.value)), 1);
+  return <div className="asset-section"><div className="asset-section-head"><div><small>TÉLÉMATIQUE & RELEVÉS</small><h2>Utilisation</h2><p>Les seuils atteints génèrent automatiquement une action préventive.</p></div></div><form className="asset-inline-editor" onSubmit={submit}><select name="readingType"><option value="runtime">Heures de fonctionnement</option><option value="odometer">Odomètre</option><option value="cycles">Cycles</option></select><input name="value" type="number" min="0" required placeholder="Valeur" /><input name="unit" placeholder="Unité (heures, km…)" /><input name="capturedAt" type="datetime-local" /><input name="note" placeholder="Note" /><button>Enregistrer le relevé</button></form>{detail.usage.length ? <div className="asset-usage-layout"><section className="asset-card"><CardTitle title="Tendance" /><div className="asset-bars">{[...detail.usage].reverse().slice(-12).map((row) => <div key={row.id}><span style={{ height: `${Math.max(8, Number(row.value) / max * 100)}%` }}></span><small>{date(row.capturedAt)}</small></div>)}</div></section><section className="asset-card"><CardTitle title="Derniers relevés" />{detail.usage.slice(0, 10).map((row) => <article className="asset-file-row" key={row.id}><span>↗</span><b>{row.value} {String(row.unit)}</b><small>{display(row.readingType)} · {date(row.capturedAt)}</small></article>)}</section></div> : <Empty icon="↗" title="Aucun relevé d’utilisation" text="Ajoutez un premier relevé manuel ou connectez un capteur." />}</div>;
+}
+
+function Observations({ detail, mutate, load }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean>; load: () => Promise<void> }) {
+  const [adding, setAdding] = useState(false); const [filter, setFilter] = useState<"open" | "resolved">("open"); const [message, setMessage] = useState("");
+  const rows = detail.observations.filter((observation) => filter === "resolved" ? observation.status === "resolved" : observation.status !== "resolved");
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget).entries()); const offlineId = crypto.randomUUID(); if (!navigator.onLine) { const count = queueOperation({ action: "createObservation", assetId: detail.asset.id, offlineId, ...values }, "/api/erp/assets"); setMessage(`Observation enregistrée hors ligne · ${count} opération(s) à synchroniser.`); event.currentTarget.reset(); setAdding(false); return; } if (await mutate({ action: "createObservation", offlineId, ...values })) { event.currentTarget.reset(); setAdding(false); await load(); } }
+  return <div className="asset-section"><div className="asset-section-head"><div><small>ANOMALIES & AMÉLIORATION</small><h2>Observations</h2><p>Signalement rapide, traçable et disponible hors ligne.</p></div><button className="asset-primary" onClick={() => setAdding(!adding)}>+ Signaler une observation</button></div>{message && <div className="asset-offline-note">◉ {message}</div>}{adding && <form className="asset-observation-form" onSubmit={submit}><label>Catégorie<select name="category"><option value="danger">Danger</option><option value="near_miss">Évité de justesse</option><option value="incident">Incident</option><option value="material_damage">Dégâts matériels</option><option value="quality">Problème de qualité</option><option value="maintenance">Maintenance</option><option value="celebration">Célébration</option></select></label><label>Sévérité<select name="severity"><option value="low">Faible</option><option value="medium">Moyenne</option><option value="high">Haute</option><option value="critical">Critique</option></select></label><label className="wide">Titre<input name="title" required placeholder="Décrivez brièvement le constat" /></label><label className="wide">Description<textarea name="description" rows={4} placeholder="Contexte, risque et action immédiate…" /></label><button className="asset-primary">Enregistrer l’observation</button></form>}<div className="asset-mini-tabs asset-observation-tabs"><button className={filter === "open" ? "active" : ""} onClick={() => setFilter("open")}>En cours</button><button className={filter === "resolved" ? "active" : ""} onClick={() => setFilter("resolved")}>Résolues</button></div>{rows.length ? <div className="asset-observation-list">{rows.map((observation) => <article key={observation.id}><span className={`observation-icon severity-${observation.severity}`}>△</span><div><div><Status value={observation.category} /><Status value={observation.severity} /></div><h3>{String(observation.title)}</h3><p>{String(observation.description || "Aucun détail")}</p><small>Signalée par {String(observation.reportedBy)} · {date(observation.createdAt)}</small>{observation.resolution && <blockquote>{String(observation.resolution)}</blockquote>}</div>{observation.status !== "resolved" && <button onClick={() => { const resolution = window.prompt("Résolution apportée"); if (resolution) void mutate({ action: "resolveObservation", observationId: observation.id, resolution }); }}>Marquer résolue</button>}</article>)}</div> : <Empty icon="△" title={filter === "open" ? "Aucune observation en cours" : "Aucune observation résolue"} text="Les signalements associés à cet actif apparaîtront ici." action={filter === "open" ? "Signaler une observation" : undefined} onAction={() => setAdding(true)} />}</div>;
+}
