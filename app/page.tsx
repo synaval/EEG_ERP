@@ -85,7 +85,7 @@ export default function Home() {
           <div className="eyebrow"><span /> Exploit Academy</div>
           <h2>Former les talents.<br /><em>Accélérer la maîtrise.</em></h2>
           <p>Des parcours de prise en main et de perfectionnement, animés autour des usages concrets des professionnels de l’ingénierie et du bâtiment.</p>
-          <a className="btn primary" href="mailto:info@exploit-engin.com?subject=Demande%20de%20formation">Recevoir le catalogue <span>↗</span></a>
+          <a className="btn primary" href="mailto:exploit.engin@gmail.com?subject=Demande%20de%20formation">Recevoir le catalogue <span>↗</span></a>
         </div>
         <div className="training-list">
           {formations.map((item, index) => <div key={item}><span>0{index + 1}</span><b>{item}</b><i>↗</i></div>)}
@@ -104,10 +104,10 @@ export default function Home() {
 
       <section className="cta" id="contact">
         <div><div className="eyebrow"><span /> Votre prochain projet</div><h2>Vous avez un besoin.<br />Nous avons le plan.</h2></div>
-        <div><p>Décrivez-nous votre projet et recevez une première orientation technique adaptée.</p><a className="btn white" href="mailto:info@exploit-engin.com?subject=Demande%20d%27étude">Demander une étude <span>↗</span></a></div>
+        <div><p>Décrivez-nous votre projet et recevez une première orientation technique adaptée.</p><a className="btn white" href="mailto:exploit.engin@gmail.com?subject=Demande%20d%27étude">Demander une étude <span>↗</span></a></div>
       </section>
 
-      <footer><div className="footer-brand"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering" /><p>La passion de l’ingénierie.</p></div><div><b>Navigation</b><a href="#expertises">Expertises</a><a href="#solutions">Domaines</a><a href="#formations">Formations</a><a href="#approche">Notre approche</a></div><div><b>Contact</b><a href="mailto:info@exploit-engin.com">info@exploit-engin.com</a><a href="tel:+221777404343">+221 77 740 43 43</a><a href="tel:+221338550303">+221 33 855 03 03</a><a href="https://www.exploit-engin.com">www.exploit-engin.com</a></div><div className="copyright">© 2026 Exploit Engineering. Tous droits réservés.</div></footer>
+      <footer><div className="footer-brand"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering" /><p>La passion de l’ingénierie.</p></div><div><b>Navigation</b><a href="#expertises">Expertises</a><a href="#solutions">Domaines</a><a href="#formations">Formations</a><a href="#approche">Notre approche</a></div><div><b>Contact</b><span>Ouakam, Dakar, Sénégal</span><a href="tel:+221338660404">Tél. : +221 33 866 04 04</a><a href="tel:+221761301929">Port. : +221 76 130 19 29</a><a href="mailto:exploit.engin@gmail.com">exploit.engin@gmail.com</a></div><div className="copyright">© 2026 Exploit Engineering. Tous droits réservés.</div></footer>
     </main>
   );
 }
