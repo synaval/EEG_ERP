@@ -63,6 +63,20 @@ SELECT `id`, 'Accueil Caetano Sénégal', 'Caetano Sénégal', 'Accueil / standa
 FROM `companies` WHERE `external_key` = 'caetano-sn-public'
 AND NOT EXISTS (SELECT 1 FROM `clients` WHERE `external_key` = 'caetano-sn-main-contact');--> statement-breakpoint
 
+WITH `site_seed` (`name`, `code`, `type`, `lat`, `lng`, `notes`, `external_key`) AS (
+  VALUES
+    ('Siège & centre multimarque', 'CAE-DKR', 'headquarters', '14.7062845', '-17.4354686', 'Site principal public. Horaires officiels : lundi-jeudi 08h-12h30 / 13h30-17h ; vendredi 08h-13h / 14h30-17h30 ; samedi 09h-13h.', 'caetano-sn-site-main'),
+    ('Showroom Hyundai', 'CAE-HYU', 'showroom', '14.7062845', '-17.4354686', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-hyundai'),
+    ('Showroom Ford', 'CAE-FOR', 'showroom', '14.7063692', '-17.4354531', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-ford'),
+    ('Showroom Renault', 'CAE-REN', 'showroom', '14.7054664', '-17.4355158', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-renault'),
+    ('Showroom Jetour', 'CAE-JET', 'showroom', '14.7058695', '-17.4356689', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-jetour'),
+    ('Showroom JMC', 'CAE-JMC', 'showroom', '14.7063692', '-17.4354531', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-jmc'),
+    ('Showroom Isuzu', 'CAE-ISU', 'showroom', '14.6891480', '-17.4374680', 'Localisation liée depuis la page officielle caetano.sn.', 'caetano-sn-site-isuzu'),
+    ('Showroom Mahindra', 'CAE-MAH', 'showroom', '14.7062845', '-17.4354686', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-mahindra'),
+    ('Showroom BAIC', 'CAE-BAI', 'showroom', '14.7058695', '-17.4356689', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-baic'),
+    ('Caetano Express', 'CAE-EXP', 'service', '14.7058695', '-17.4356689', 'Service rapide public. Horaires officiels : lundi-jeudi 08h-12h30 / 13h30-17h ; vendredi 08h-13h / 14h30-17h30.', 'caetano-sn-site-express'),
+    ('Caetano Parts', 'CAE-PAR', 'parts', '14.7062845', '-17.4354686', 'Pôle pièces, accessoires, batteries, huiles, consommables et pneus. Localisation opérationnelle à confirmer.', 'caetano-sn-site-parts')
+)
 INSERT INTO `client_sites` (
   `company_id`, `primary_contact_id`, `name`, `address`, `city`, `country`,
   `site_code`, `site_type`, `phone`, `email`, `latitude`, `longitude`, `notes`,
@@ -74,50 +88,42 @@ SELECT c.`id`, cl.`id`, s.`name`,
   s.`notes`, s.`external_key`
 FROM `companies` c
 JOIN `clients` cl ON cl.`external_key` = 'caetano-sn-main-contact'
-JOIN (
-  SELECT 'Siège & centre multimarque' name, 'CAE-DKR' code, 'headquarters' type, '14.7062845' lat, '-17.4354686' lng, 'Site principal public. Horaires officiels : lundi-jeudi 08h-12h30 / 13h30-17h ; vendredi 08h-13h / 14h30-17h30 ; samedi 09h-13h.' notes, 'caetano-sn-site-main' external_key
-  UNION ALL SELECT 'Showroom Hyundai', 'CAE-HYU', 'showroom', '14.7062845', '-17.4354686', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-hyundai'
-  UNION ALL SELECT 'Showroom Ford', 'CAE-FOR', 'showroom', '14.7063692', '-17.4354531', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-ford'
-  UNION ALL SELECT 'Showroom Renault', 'CAE-REN', 'showroom', '14.7054664', '-17.4355158', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-renault'
-  UNION ALL SELECT 'Showroom Jetour', 'CAE-JET', 'showroom', '14.7058695', '-17.4356689', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-jetour'
-  UNION ALL SELECT 'Showroom JMC', 'CAE-JMC', 'showroom', '14.7063692', '-17.4354531', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-jmc'
-  UNION ALL SELECT 'Showroom Isuzu', 'CAE-ISU', 'showroom', '14.6891480', '-17.4374680', 'Localisation liée depuis la page officielle caetano.sn.', 'caetano-sn-site-isuzu'
-  UNION ALL SELECT 'Showroom Mahindra', 'CAE-MAH', 'showroom', '14.7062845', '-17.4354686', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-mahindra'
-  UNION ALL SELECT 'Showroom BAIC', 'CAE-BAI', 'showroom', '14.7058695', '-17.4356689', 'Localisation et coordonnées publiées sur caetano.sn.', 'caetano-sn-site-baic'
-  UNION ALL SELECT 'Caetano Express', 'CAE-EXP', 'service', '14.7058695', '-17.4356689', 'Service rapide public. Horaires officiels : lundi-jeudi 08h-12h30 / 13h30-17h ; vendredi 08h-13h / 14h30-17h30.', 'caetano-sn-site-express'
-  UNION ALL SELECT 'Caetano Parts', 'CAE-PAR', 'parts', '14.7062845', '-17.4354686', 'Pôle pièces, accessoires, batteries, huiles, consommables et pneus. Localisation opérationnelle à confirmer.', 'caetano-sn-site-parts'
-) s
+JOIN `site_seed` s
 WHERE c.`external_key` = 'caetano-sn-public'
 AND NOT EXISTS (SELECT 1 FROM `client_sites` x WHERE x.`external_key` = s.`external_key`);--> statement-breakpoint
 
+WITH `department_seed` (`code`, `name`, `type`, `description`) AS (
+  VALUES
+    ('DIR', 'Direction & administration', 'department', 'Pilotage du compte, achats, contrats et facturation.'),
+    ('VENTES', 'Ventes & showrooms', 'department', 'Vente de véhicules neufs et d’occasion et gestion des marques.'),
+    ('SAV-MECA', 'Atelier mécanique & entretien', 'workshop', 'Entretien, diagnostic, réparation et service après-vente.'),
+    ('SAV-COLL', 'Atelier collision & carrosserie', 'workshop', 'Collision, carrosserie et cabine de peinture.'),
+    ('PARTS', 'Caetano Parts', 'department', 'Pièces d’origine, aftermarket, accessoires et consommables.'),
+    ('EXPRESS', 'Caetano Express', 'workshop', 'Prestations d’entretien rapide.'),
+    ('HSEQ', 'Qualité, HSE & conformité', 'department', 'Contrôles réglementaires, sécurité, environnement et amélioration.')
+)
 INSERT OR IGNORE INTO `company_departments` (
   `company_id`, `site_id`, `code`, `name`, `department_type`, `description`
 )
 SELECT c.`id`, s.`id`, d.`code`, d.`name`, d.`type`, d.`description`
 FROM `companies` c
 JOIN `client_sites` s ON s.`external_key` = 'caetano-sn-site-main'
-JOIN (
-  SELECT 'DIR' code, 'Direction & administration' name, 'department' type, 'Pilotage du compte, achats, contrats et facturation.' description
-  UNION ALL SELECT 'VENTES', 'Ventes & showrooms', 'department', 'Vente de véhicules neufs et d’occasion et gestion des marques.'
-  UNION ALL SELECT 'SAV-MECA', 'Atelier mécanique & entretien', 'workshop', 'Entretien, diagnostic, réparation et service après-vente.'
-  UNION ALL SELECT 'SAV-COLL', 'Atelier collision & carrosserie', 'workshop', 'Collision, carrosserie et cabine de peinture.'
-  UNION ALL SELECT 'PARTS', 'Caetano Parts', 'department', 'Pièces d’origine, aftermarket, accessoires et consommables.'
-  UNION ALL SELECT 'EXPRESS', 'Caetano Express', 'workshop', 'Prestations d’entretien rapide.'
-  UNION ALL SELECT 'HSEQ', 'Qualité, HSE & conformité', 'department', 'Contrôles réglementaires, sécurité, environnement et amélioration.'
-) d
+JOIN `department_seed` d
 WHERE c.`external_key` = 'caetano-sn-public';--> statement-breakpoint
 
+WITH `asset_type_seed` (`code`, `name`, `icon`, `description`, `fields`) AS (
+  VALUES
+    ('PONT-ELEVATEUR', 'Pont élévateur', 'lifting', 'Appareils de levage d’atelier soumis aux vérifications et essais adaptés.', '["Capacité (kg)","Nombre de colonnes","Technologie","Hauteur de levée"]'),
+    ('COMPRESSEUR', 'Compresseur / réservoir', 'equipment', 'Production et stockage d’air comprimé.', '["Pression maximale (bar)","Volume du réservoir (L)","Puissance (kW)","Date d’épreuve"]'),
+    ('CABINE-PEINTURE', 'Cabine de peinture', 'equipment', 'Cabine, ventilation, filtration et sécurité incendie.', '["Dimensions","Débit d’air","Type de filtration","Zone ATEX"]'),
+    ('GROUPE-ELECTROGENE', 'Groupe électrogène', 'energy', 'Production électrique de secours.', '["Puissance (kVA)","Carburant","Autonomie","Compteur horaire"]'),
+    ('BATIMENT', 'Bâtiment / infrastructure', 'equipment', 'Bâtiments, ateliers, réseaux et équipements de sécurité.', '["Surface (m²)","Usage","Année de construction","Effectif maximal"]'),
+    ('EXTINCTEUR', 'Extincteur', 'fire', 'Moyens mobiles de première intervention incendie.', '["Agent extincteur","Capacité","Classe de feu","Date de fabrication"]')
+)
 INSERT OR IGNORE INTO `asset_types` (`company_id`, `code`, `name`, `icon`, `description`, `fields_json`)
 SELECT c.`id`, t.`code`, t.`name`, t.`icon`, t.`description`, t.`fields`
 FROM `companies` c
-JOIN (
-  SELECT 'PONT-ELEVATEUR' code, 'Pont élévateur' name, 'lifting' icon, 'Appareils de levage d’atelier soumis aux vérifications et essais adaptés.' description, '["Capacité (kg)","Nombre de colonnes","Technologie","Hauteur de levée"]' fields
-  UNION ALL SELECT 'COMPRESSEUR', 'Compresseur / réservoir', 'equipment', 'Production et stockage d’air comprimé.', '["Pression maximale (bar)","Volume du réservoir (L)","Puissance (kW)","Date d’épreuve"]'
-  UNION ALL SELECT 'CABINE-PEINTURE', 'Cabine de peinture', 'equipment', 'Cabine, ventilation, filtration et sécurité incendie.', '["Dimensions","Débit d’air","Type de filtration","Zone ATEX"]'
-  UNION ALL SELECT 'GROUPE-ELECTROGENE', 'Groupe électrogène', 'energy', 'Production électrique de secours.', '["Puissance (kVA)","Carburant","Autonomie","Compteur horaire"]'
-  UNION ALL SELECT 'BATIMENT', 'Bâtiment / infrastructure', 'equipment', 'Bâtiments, ateliers, réseaux et équipements de sécurité.', '["Surface (m²)","Usage","Année de construction","Effectif maximal"]'
-  UNION ALL SELECT 'EXTINCTEUR', 'Extincteur', 'fire', 'Moyens mobiles de première intervention incendie.', '["Agent extincteur","Capacité","Classe de feu","Date de fabrication"]'
-) t
+JOIN `asset_type_seed` t
 WHERE c.`external_key` = 'caetano-sn-public';--> statement-breakpoint
 
 INSERT OR IGNORE INTO `inspection_templates` (`code`, `name`, `category`, `validity_months`) VALUES
@@ -128,53 +134,50 @@ INSERT OR IGNORE INTO `inspection_templates` (`code`, `name`, `category`, `valid
   ('CAE-BATIMENT', 'Caetano · Inspection bâtiment et atelier', 'building', 12),
   ('CAE-EXTINCTEUR', 'Caetano · Vérification extincteur', 'fire_safety', 12);--> statement-breakpoint
 
+WITH `item_seed` (`template_code`, `code`, `section`, `label`, `description`, `critical`, `sort_order`) AS (
+  VALUES
+    ('CAE-PONT-LEVAGE','IDENT','Identification','Plaque, charge maximale et numéro de série lisibles','Comparer la plaque à la fiche actif et à la notice.',1,1),
+    ('CAE-PONT-LEVAGE','STRUCT','Structure','Colonnes, bras, chemins de roulement, soudures et ancrages','Rechercher corrosion, fissure, déformation et desserrage.',1,2),
+    ('CAE-PONT-LEVAGE','LEVAGE','Organes de levage','Câbles, chaînes, vis, écrous porteurs, vérins et flexibles','Contrôler l’usure, les fuites et les protections.',1,3),
+    ('CAE-PONT-LEVAGE','SECURITE','Dispositifs de sécurité','Verrouillages, synchronisation, fins de course et arrêt d’urgence','Tester tous les dispositifs de retenue et de coupure.',1,4),
+    ('CAE-PONT-LEVAGE','ESSAI-VIDE','Essais','Essai de fonctionnement à vide','Vérifier montée, descente, synchronisation et bruit anormal.',1,5),
+    ('CAE-PONT-LEVAGE','ESSAI-CHARGE','Essais','Essai avec charge adaptée et contrôle de stabilité','Consigner la charge et les mesures appliquées.',1,6),
+    ('CAE-PONT-LEVAGE','ZONE','Environnement','Sol, dégagements, éclairage, signalisation et accès','Confirmer la sécurité de la zone de travail.',0,7),
+    ('CAE-COMPRESSEUR','IDENT','Identification','Plaque, pression maximale, volume et numéro de série','Comparer aux documents disponibles.',1,1),
+    ('CAE-COMPRESSEUR','RESERVOIR','Réservoir','Absence de corrosion, choc, fuite ou déformation','Examiner corps, fonds, soudures et piquages.',1,2),
+    ('CAE-COMPRESSEUR','SECURITE','Sécurités','Soupape, pressostat, manomètre et purge fonctionnels','Vérifier étalonnage et absence d’obstruction.',1,3),
+    ('CAE-COMPRESSEUR','RESEAU','Réseau','Flexibles, raccords, vannes, supports et protections','Contrôler les fuites et la tenue mécanique.',1,4),
+    ('CAE-COMPRESSEUR','ELEC','Électricité','Protection, câblage, mise à la terre et arrêt d’urgence','Réaliser les contrôles électriques adaptés.',1,5),
+    ('CAE-COMPRESSEUR','DOC','Documentation','Registre, notice, entretien et contrôles antérieurs disponibles','Noter les échéances réglementaires à confirmer.',0,6),
+    ('CAE-CABINE-PEINTURE','STRUCT','Enceinte','Parois, portes, vitrages et étanchéité en bon état','Contrôler l’intégrité de la cabine.',0,1),
+    ('CAE-CABINE-PEINTURE','VENT','Ventilation','Extraction, apport d’air et pressions fonctionnels','Mesurer ou vérifier les indicateurs disponibles.',1,2),
+    ('CAE-CABINE-PEINTURE','FILTRES','Filtration','Filtres présents, propres et remplacés selon le plan','Relever la date ou le différentiel de pression.',1,3),
+    ('CAE-CABINE-PEINTURE','ATEX','Risque incendie / ATEX','Équipements, éclairage et matériels compatibles avec la zone','Vérifier l’absence de source d’inflammation.',1,4),
+    ('CAE-CABINE-PEINTURE','INCENDIE','Incendie','Extincteurs, coupure d’urgence et consignes accessibles','Tester les coupures et contrôler la signalisation.',1,5),
+    ('CAE-CABINE-PEINTURE','DECHETS','Environnement','Stockage des produits et déchets maîtrisé','Contrôler contenants, rétention et évacuation.',0,6),
+    ('CAE-GROUPE-ELECTROGENE','IDENT','Identification','Plaque, puissance, carburant et numéro de série','Comparer à la fiche actif.',0,1),
+    ('CAE-GROUPE-ELECTROGENE','NIVEAUX','Moteur','Huile, refroidissement, carburant et batterie conformes','Rechercher fuite, corrosion et niveau insuffisant.',1,2),
+    ('CAE-GROUPE-ELECTROGENE','ELEC','Électricité','Tableau, câbles, protections et mise à la terre','Contrôler serrage, enveloppes et continuité.',1,3),
+    ('CAE-GROUPE-ELECTROGENE','ECHAP','Échappement / ventilation','Évacuation des gaz et ventilation du local efficaces','Vérifier échauffement et obstruction.',1,4),
+    ('CAE-GROUPE-ELECTROGENE','ESSAI','Essais','Démarrage automatique et essai de prise de charge','Relever tension, fréquence et comportement.',1,5),
+    ('CAE-GROUPE-ELECTROGENE','AUTONOMIE','Disponibilité','Carburant, autonomie et compteur horaire renseignés','Mettre à jour le relevé d’utilisation.',0,6),
+    ('CAE-BATIMENT','STRUCT','Structure','Structure, toiture, murs et planchers sans désordre apparent','Signaler fissure, infiltration ou corrosion.',1,1),
+    ('CAE-BATIMENT','CIRC','Circulation','Allées, sorties, portes et accès de secours dégagés','Contrôler le balisage et l’accessibilité.',1,2),
+    ('CAE-BATIMENT','ELEC','Installations','Tableaux, prises, câbles et protections en bon état','Identifier les anomalies visibles.',1,3),
+    ('CAE-BATIMENT','INCENDIE','Incendie','Détection, alarme, extinction et signalisation disponibles','Vérifier les échéances et l’accessibilité.',1,4),
+    ('CAE-BATIMENT','VENT','Hygiène','Ventilation, éclairage, bruit et propreté maîtrisés','Évaluer les conditions de travail.',0,5),
+    ('CAE-BATIMENT','ENV','Environnement','Déchets, effluents, stockage et rétention maîtrisés','Consigner toute pollution ou fuite.',0,6),
+    ('CAE-EXTINCTEUR','IDENT','Identification','Numéro unique, agent, capacité et classe de feu lisibles','Comparer au QR code et à la fiche actif.',1,1),
+    ('CAE-EXTINCTEUR','ACCESS','Implantation','Accessible, visible, signalé et fixé correctement','Vérifier distance d’accès et absence d’obstacle.',1,2),
+    ('CAE-EXTINCTEUR','ETAT','État général','Corps, flexible, diffuseur, poignée et goupille en bon état','Rechercher corrosion, choc ou fuite.',1,3),
+    ('CAE-EXTINCTEUR','PRESSION','Charge / pression','Indicateur dans la zone correcte ou masse conforme','Appliquer la méthode adaptée au type.',1,4),
+    ('CAE-EXTINCTEUR','SCELLE','Scellé','Scellé et dispositif anti-déclenchement intacts','Remplacer si nécessaire.',0,5),
+    ('CAE-EXTINCTEUR','DATE','Échéance','Maintenance et épreuve dans les délais','Renseigner la prochaine échéance.',1,6)
+)
 INSERT INTO `inspection_template_items` (`template_id`, `code`, `section`, `label`, `description`, `critical`, `required`, `sort_order`)
 SELECT t.`id`, i.`code`, i.`section`, i.`label`, i.`description`, i.`critical`, 1, i.`sort_order`
 FROM `inspection_templates` t
-JOIN (
-  SELECT 'CAE-PONT-LEVAGE' template_code, 'IDENT' code, 'Identification' section, 'Plaque, charge maximale et numéro de série lisibles' label, 'Comparer la plaque à la fiche actif et à la notice.' description, 1 critical, 1 sort_order
-  UNION ALL SELECT 'CAE-PONT-LEVAGE','STRUCT','Structure','Colonnes, bras, chemins de roulement, soudures et ancrages','Rechercher corrosion, fissure, déformation et desserrage.',1,2
-  UNION ALL SELECT 'CAE-PONT-LEVAGE','LEVAGE','Organes de levage','Câbles, chaînes, vis, écrous porteurs, vérins et flexibles','Contrôler l’usure, les fuites et les protections.',1,3
-  UNION ALL SELECT 'CAE-PONT-LEVAGE','SECURITE','Dispositifs de sécurité','Verrouillages, synchronisation, fins de course et arrêt d’urgence','Tester tous les dispositifs de retenue et de coupure.',1,4
-  UNION ALL SELECT 'CAE-PONT-LEVAGE','ESSAI-VIDE','Essais','Essai de fonctionnement à vide','Vérifier montée, descente, synchronisation et bruit anormal.',1,5
-  UNION ALL SELECT 'CAE-PONT-LEVAGE','ESSAI-CHARGE','Essais','Essai avec charge adaptée et contrôle de stabilité','Consigner la charge et les mesures appliquées.',1,6
-  UNION ALL SELECT 'CAE-PONT-LEVAGE','ZONE','Environnement','Sol, dégagements, éclairage, signalisation et accès','Confirmer la sécurité de la zone de travail.',0,7
-
-  UNION ALL SELECT 'CAE-COMPRESSEUR','IDENT','Identification','Plaque, pression maximale, volume et numéro de série','Comparer aux documents disponibles.',1,1
-  UNION ALL SELECT 'CAE-COMPRESSEUR','RESERVOIR','Réservoir','Absence de corrosion, choc, fuite ou déformation','Examiner corps, fonds, soudures et piquages.',1,2
-  UNION ALL SELECT 'CAE-COMPRESSEUR','SECURITE','Sécurités','Soupape, pressostat, manomètre et purge fonctionnels','Vérifier étalonnage et absence d’obstruction.',1,3
-  UNION ALL SELECT 'CAE-COMPRESSEUR','RESEAU','Réseau','Flexibles, raccords, vannes, supports et protections','Contrôler les fuites et la tenue mécanique.',1,4
-  UNION ALL SELECT 'CAE-COMPRESSEUR','ELEC','Électricité','Protection, câblage, mise à la terre et arrêt d’urgence','Réaliser les contrôles électriques adaptés.',1,5
-  UNION ALL SELECT 'CAE-COMPRESSEUR','DOC','Documentation','Registre, notice, entretien et contrôles antérieurs disponibles','Noter les échéances réglementaires à confirmer.',0,6
-
-  UNION ALL SELECT 'CAE-CABINE-PEINTURE','STRUCT','Enceinte','Parois, portes, vitrages et étanchéité en bon état','Contrôler l’intégrité de la cabine.',0,1
-  UNION ALL SELECT 'CAE-CABINE-PEINTURE','VENT','Ventilation','Extraction, apport d’air et pressions fonctionnels','Mesurer ou vérifier les indicateurs disponibles.',1,2
-  UNION ALL SELECT 'CAE-CABINE-PEINTURE','FILTRES','Filtration','Filtres présents, propres et remplacés selon le plan','Relever la date ou le différentiel de pression.',1,3
-  UNION ALL SELECT 'CAE-CABINE-PEINTURE','ATEX','Risque incendie / ATEX','Équipements, éclairage et matériels compatibles avec la zone','Vérifier l’absence de source d’inflammation.',1,4
-  UNION ALL SELECT 'CAE-CABINE-PEINTURE','INCENDIE','Incendie','Extincteurs, coupure d’urgence et consignes accessibles','Tester les coupures et contrôler la signalisation.',1,5
-  UNION ALL SELECT 'CAE-CABINE-PEINTURE','DECHETS','Environnement','Stockage des produits et déchets maîtrisé','Contrôler contenants, rétention et évacuation.',0,6
-
-  UNION ALL SELECT 'CAE-GROUPE-ELECTROGENE','IDENT','Identification','Plaque, puissance, carburant et numéro de série','Comparer à la fiche actif.',0,1
-  UNION ALL SELECT 'CAE-GROUPE-ELECTROGENE','NIVEAUX','Moteur','Huile, refroidissement, carburant et batterie conformes','Rechercher fuite, corrosion et niveau insuffisant.',1,2
-  UNION ALL SELECT 'CAE-GROUPE-ELECTROGENE','ELEC','Électricité','Tableau, câbles, protections et mise à la terre','Contrôler serrage, enveloppes et continuité.',1,3
-  UNION ALL SELECT 'CAE-GROUPE-ELECTROGENE','ECHAP','Échappement / ventilation','Évacuation des gaz et ventilation du local efficaces','Vérifier échauffement et obstruction.',1,4
-  UNION ALL SELECT 'CAE-GROUPE-ELECTROGENE','ESSAI','Essais','Démarrage automatique et essai de prise de charge','Relever tension, fréquence et comportement.',1,5
-  UNION ALL SELECT 'CAE-GROUPE-ELECTROGENE','AUTONOMIE','Disponibilité','Carburant, autonomie et compteur horaire renseignés','Mettre à jour le relevé d’utilisation.',0,6
-
-  UNION ALL SELECT 'CAE-BATIMENT','STRUCT','Structure','Structure, toiture, murs et planchers sans désordre apparent','Signaler fissure, infiltration ou corrosion.',1,1
-  UNION ALL SELECT 'CAE-BATIMENT','CIRC','Circulation','Allées, sorties, portes et accès de secours dégagés','Contrôler le balisage et l’accessibilité.',1,2
-  UNION ALL SELECT 'CAE-BATIMENT','ELEC','Installations','Tableaux, prises, câbles et protections en bon état','Identifier les anomalies visibles.',1,3
-  UNION ALL SELECT 'CAE-BATIMENT','INCENDIE','Incendie','Détection, alarme, extinction et signalisation disponibles','Vérifier les échéances et l’accessibilité.',1,4
-  UNION ALL SELECT 'CAE-BATIMENT','VENT','Hygiène','Ventilation, éclairage, bruit et propreté maîtrisés','Évaluer les conditions de travail.',0,5
-  UNION ALL SELECT 'CAE-BATIMENT','ENV','Environnement','Déchets, effluents, stockage et rétention maîtrisés','Consigner toute pollution ou fuite.',0,6
-
-  UNION ALL SELECT 'CAE-EXTINCTEUR','IDENT','Identification','Numéro unique, agent, capacité et classe de feu lisibles','Comparer au QR code et à la fiche actif.',1,1
-  UNION ALL SELECT 'CAE-EXTINCTEUR','ACCESS','Implantation','Accessible, visible, signalé et fixé correctement','Vérifier distance d’accès et absence d’obstacle.',1,2
-  UNION ALL SELECT 'CAE-EXTINCTEUR','ETAT','État général','Corps, flexible, diffuseur, poignée et goupille en bon état','Rechercher corrosion, choc ou fuite.',1,3
-  UNION ALL SELECT 'CAE-EXTINCTEUR','PRESSION','Charge / pression','Indicateur dans la zone correcte ou masse conforme','Appliquer la méthode adaptée au type.',1,4
-  UNION ALL SELECT 'CAE-EXTINCTEUR','SCELLE','Scellé','Scellé et dispositif anti-déclenchement intacts','Remplacer si nécessaire.',0,5
-  UNION ALL SELECT 'CAE-EXTINCTEUR','DATE','Échéance','Maintenance et épreuve dans les délais','Renseigner la prochaine échéance.',1,6
-) i ON i.`template_code` = t.`code`
+JOIN `item_seed` i ON i.`template_code` = t.`code`
 WHERE NOT EXISTS (
   SELECT 1 FROM `inspection_template_items` x
   WHERE x.`template_id` = t.`id` AND x.`code` = i.`code`
@@ -193,6 +196,28 @@ JOIN `inspection_templates` t ON t.`code` = CASE a.`code`
 JOIN `companies` c ON c.`id` = a.`company_id`
 WHERE c.`external_key` = 'caetano-sn-public';--> statement-breakpoint
 
+WITH `asset_seed` (`code`, `name`, `type_code`, `site_key`, `location`, `description`, `attributes`, `control_family`, `frequency`, `qr_token`) AS (
+  VALUES
+    ('CAE-EXT-001','Extincteur 1','EXTINCTEUR','caetano-sn-site-renault','Atelier Renault / Isuzu','Actif repris des références fournies par EEG. Agent, capacité et numéro de série à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever","Classe de feu":"À relever"}','fire_safety',12,'caetano-ext-001-2026'),
+    ('CAE-EXT-2C-M3','Extincteur 2C/M3','EXTINCTEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Actif repris des références fournies par EEG. Caractéristiques à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever"}','fire_safety',12,'caetano-ext-2c-m3-2026'),
+    ('CAE-EXT-2D-M4','Extincteur 2D/M4','EXTINCTEUR','caetano-sn-site-isuzu','Atelier Isuzu','Actif repris des références fournies par EEG. Caractéristiques à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever"}','fire_safety',12,'caetano-ext-2d-m4-2026'),
+    ('CAE-EXT-34B','Extincteur 34B','EXTINCTEUR','caetano-sn-site-parts','Caetano Parts','Actif repris des références fournies par EEG. Caractéristiques à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever"}','fire_safety',12,'caetano-ext-34b-2026'),
+    ('CAE-BP1','Pont élévateur à 2 colonnes BP1','PONT-ELEVATEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Actif repris des références fournies par EEG. Marque, capacité et série à confirmer sur site.','{"Nombre de colonnes":"2","Capacité (kg)":"À relever"}','vgp_lifting',12,'caetano-bp1-2026'),
+    ('CAE-BP7','Pont élévateur à ciseaux BP7','PONT-ELEVATEUR','caetano-sn-site-renault','Atelier Renault','Actif repris des références fournies par EEG. Caractéristiques à confirmer sur site.','{"Technologie":"Ciseaux","Capacité (kg)":"À relever"}','vgp_lifting',12,'caetano-bp7-2026'),
+    ('CAE-C-B','Compresseur C/B','COMPRESSEUR','caetano-sn-site-main','Local compresseur','Actif repris des références fournies par EEG. Pression, volume et série à confirmer sur site.','{"Pression maximale (bar)":"À relever","Volume du réservoir (L)":"À relever"}','vgp_pressure',12,'caetano-compresseur-cb-2026'),
+    ('CAE-P1','Pont élévateur P1','PONT-ELEVATEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p1-2026'),
+    ('CAE-P2','Pont élévateur P2','PONT-ELEVATEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Pont quatre colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"4"}','vgp_lifting',12,'caetano-p2-2026'),
+    ('CAE-P3','Pont élévateur P3','PONT-ELEVATEUR','caetano-sn-site-ford','Atelier Ford','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p3-2026'),
+    ('CAE-P4','Pont élévateur P4','PONT-ELEVATEUR','caetano-sn-site-ford','Atelier Ford','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p4-2026'),
+    ('CAE-P5','Pont élévateur P5','PONT-ELEVATEUR','caetano-sn-site-renault','Atelier Renault','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p5-2026'),
+    ('CAE-P6','Pont élévateur P6','PONT-ELEVATEUR','caetano-sn-site-renault','Atelier Renault','Pont quatre colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"4"}','vgp_lifting',12,'caetano-p6-2026'),
+    ('CAE-P7','Pont élévateur P7','PONT-ELEVATEUR','caetano-sn-site-isuzu','Atelier Isuzu','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p7-2026'),
+    ('CAE-P8','Pont élévateur P8','PONT-ELEVATEUR','caetano-sn-site-isuzu','Atelier Isuzu','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p8-2026'),
+    ('CAE-P9','Pont élévateur P9','PONT-ELEVATEUR','caetano-sn-site-express','Caetano Express','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p9-2026'),
+    ('CAE-CAB-PEINT-01','Cabine de peinture principale','CABINE-PEINTURE','caetano-sn-site-main','Atelier collision & carrosserie','Fiche d’inventaire créée à la demande de EEG. Marque, modèle, série et mesures à confirmer avant contrôle.','{"Dimensions":"À relever","Débit d’air":"À relever","Type de filtration":"À relever"}','hse_equipment',6,'caetano-cabine-peinture-01-2026'),
+    ('CAE-GE-SEC-01','Groupe électrogène de secours','GROUPE-ELECTROGENE','caetano-sn-site-main','Local énergie','Fiche d’inventaire créée à la demande de EEG. Puissance, marque, série et compteur à confirmer.','{"Puissance (kVA)":"À relever","Carburant":"À relever","Compteur horaire":"À relever"}','electrical',6,'caetano-groupe-electrogene-01-2026'),
+    ('CAE-BAT-ATELIER-01','Bâtiment ateliers & après-vente','BATIMENT','caetano-sn-site-main','Centre multimarque','Fiche d’infrastructure créée à la demande de EEG. Surface, année et plans à compléter.','{"Surface (m²)":"À relever","Usage":"Ateliers et service après-vente"}','building',12,'caetano-batiment-ateliers-2026')
+)
 INSERT INTO `maintenance_assets` (
   `client_id`, `company_id`, `site_id`, `asset_type_id`, `unique_code`, `name`,
   `asset_type`, `manufacturer`, `model`, `serial_number`, `location`, `description`,
@@ -204,27 +229,7 @@ SELECT cl.`id`, c.`id`, s.`id`, at.`id`, a.`code`, a.`name`, at.`name`, '', '', 
   'regulatory', 'attention', a.`control_family`, a.`frequency`, 'unknown', a.`qr_token`
 FROM `companies` c
 JOIN `clients` cl ON cl.`external_key` = 'caetano-sn-main-contact'
-JOIN (
-  SELECT 'CAE-EXT-001' code, 'Extincteur 1' name, 'EXTINCTEUR' type_code, 'caetano-sn-site-renault' site_key, 'Atelier Renault / Isuzu' location, 'Actif repris des références fournies par EEG. Agent, capacité et numéro de série à relever sur site.' description, '{"Agent extincteur":"À relever","Capacité":"À relever","Classe de feu":"À relever"}' attributes, 'fire_safety' control_family, 12 frequency, 'caetano-ext-001-2026' qr_token
-  UNION ALL SELECT 'CAE-EXT-2C-M3','Extincteur 2C/M3','EXTINCTEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Actif repris des références fournies par EEG. Caractéristiques à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever"}','fire_safety',12,'caetano-ext-2c-m3-2026'
-  UNION ALL SELECT 'CAE-EXT-2D-M4','Extincteur 2D/M4','EXTINCTEUR','caetano-sn-site-isuzu','Atelier Isuzu','Actif repris des références fournies par EEG. Caractéristiques à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever"}','fire_safety',12,'caetano-ext-2d-m4-2026'
-  UNION ALL SELECT 'CAE-EXT-34B','Extincteur 34B','EXTINCTEUR','caetano-sn-site-parts','Caetano Parts','Actif repris des références fournies par EEG. Caractéristiques à relever sur site.','{"Agent extincteur":"À relever","Capacité":"À relever"}','fire_safety',12,'caetano-ext-34b-2026'
-  UNION ALL SELECT 'CAE-BP1','Pont élévateur à 2 colonnes BP1','PONT-ELEVATEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Actif repris des références fournies par EEG. Marque, capacité et série à confirmer sur site.','{"Nombre de colonnes":"2","Capacité (kg)":"À relever"}','vgp_lifting',12,'caetano-bp1-2026'
-  UNION ALL SELECT 'CAE-BP7','Pont élévateur à ciseaux BP7','PONT-ELEVATEUR','caetano-sn-site-renault','Atelier Renault','Actif repris des références fournies par EEG. Caractéristiques à confirmer sur site.','{"Technologie":"Ciseaux","Capacité (kg)":"À relever"}','vgp_lifting',12,'caetano-bp7-2026'
-  UNION ALL SELECT 'CAE-C-B','Compresseur C/B','COMPRESSEUR','caetano-sn-site-main','Local compresseur','Actif repris des références fournies par EEG. Pression, volume et série à confirmer sur site.','{"Pression maximale (bar)":"À relever","Volume du réservoir (L)":"À relever"}','vgp_pressure',12,'caetano-compresseur-cb-2026'
-  UNION ALL SELECT 'CAE-P1','Pont élévateur P1','PONT-ELEVATEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p1-2026'
-  UNION ALL SELECT 'CAE-P2','Pont élévateur P2','PONT-ELEVATEUR','caetano-sn-site-hyundai','Atelier Hyundai / BAIC','Pont quatre colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"4"}','vgp_lifting',12,'caetano-p2-2026'
-  UNION ALL SELECT 'CAE-P3','Pont élévateur P3','PONT-ELEVATEUR','caetano-sn-site-ford','Atelier Ford','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p3-2026'
-  UNION ALL SELECT 'CAE-P4','Pont élévateur P4','PONT-ELEVATEUR','caetano-sn-site-ford','Atelier Ford','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p4-2026'
-  UNION ALL SELECT 'CAE-P5','Pont élévateur P5','PONT-ELEVATEUR','caetano-sn-site-renault','Atelier Renault','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p5-2026'
-  UNION ALL SELECT 'CAE-P6','Pont élévateur P6','PONT-ELEVATEUR','caetano-sn-site-renault','Atelier Renault','Pont quatre colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"4"}','vgp_lifting',12,'caetano-p6-2026'
-  UNION ALL SELECT 'CAE-P7','Pont élévateur P7','PONT-ELEVATEUR','caetano-sn-site-isuzu','Atelier Isuzu','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p7-2026'
-  UNION ALL SELECT 'CAE-P8','Pont élévateur P8','PONT-ELEVATEUR','caetano-sn-site-isuzu','Atelier Isuzu','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p8-2026'
-  UNION ALL SELECT 'CAE-P9','Pont élévateur P9','PONT-ELEVATEUR','caetano-sn-site-express','Caetano Express','Pont deux colonnes repris du parc EEG. Caractéristiques à confirmer.','{"Nombre de colonnes":"2"}','vgp_lifting',12,'caetano-p9-2026'
-  UNION ALL SELECT 'CAE-CAB-PEINT-01','Cabine de peinture principale','CABINE-PEINTURE','caetano-sn-site-main','Atelier collision & carrosserie','Fiche d’inventaire créée à la demande de EEG. Marque, modèle, série et mesures à confirmer avant contrôle.','{"Dimensions":"À relever","Débit d’air":"À relever","Type de filtration":"À relever"}','hse_equipment',6,'caetano-cabine-peinture-01-2026'
-  UNION ALL SELECT 'CAE-GE-SEC-01','Groupe électrogène de secours','GROUPE-ELECTROGENE','caetano-sn-site-main','Local énergie','Fiche d’inventaire créée à la demande de EEG. Puissance, marque, série et compteur à confirmer.','{"Puissance (kVA)":"À relever","Carburant":"À relever","Compteur horaire":"À relever"}','electrical',6,'caetano-groupe-electrogene-01-2026'
-  UNION ALL SELECT 'CAE-BAT-ATELIER-01','Bâtiment ateliers & après-vente','BATIMENT','caetano-sn-site-main','Centre multimarque','Fiche d’infrastructure créée à la demande de EEG. Surface, année et plans à compléter.','{"Surface (m²)":"À relever","Usage":"Ateliers et service après-vente"}','building',12,'caetano-batiment-ateliers-2026'
-) a
+JOIN `asset_seed` a
 JOIN `asset_types` at ON at.`company_id` = c.`id` AND at.`code` = a.`type_code`
 JOIN `client_sites` s ON s.`external_key` = a.`site_key`
 WHERE c.`external_key` = 'caetano-sn-public'
@@ -270,15 +275,17 @@ JOIN `deals` d ON d.`title` = 'Programme pilote de contrôle du parc Caetano'
 WHERE c.`external_key` = 'caetano-sn-public'
 AND NOT EXISTS (SELECT 1 FROM `documents` WHERE `number` = 'DEV-CAE-PILOTE-2026-001');--> statement-breakpoint
 
+WITH `line_seed` (`description`, `quantity`, `unit`, `sort_order`) AS (
+  VALUES
+    ('Inventaire terrain, identification et création des fiches actifs', 19, 'actif', 1),
+    ('Génération et pose des QR codes / macarons', 19, 'actif', 2),
+    ('Paramétrage des checklists adaptées aux six familles d’actifs', 6, 'modèle', 3),
+    ('Contrôles périodiques et rapports numériques signés', 1, 'forfait', 4)
+)
 INSERT INTO `document_lines` (`document_id`, `description`, `quantity`, `unit`, `unit_price_xof`, `vat_rate`, `line_total_xof`, `sort_order`)
 SELECT d.`id`, l.`description`, l.`quantity`, l.`unit`, 0, 18, 0, l.`sort_order`
 FROM `documents` d
-JOIN (
-  SELECT 'Inventaire terrain, identification et création des fiches actifs' description, 19 quantity, 'actif' unit, 1 sort_order
-  UNION ALL SELECT 'Génération et pose des QR codes / macarons', 19, 'actif', 2
-  UNION ALL SELECT 'Paramétrage des checklists adaptées aux six familles d’actifs', 6, 'modèle', 3
-  UNION ALL SELECT 'Contrôles périodiques et rapports numériques signés', 1, 'forfait', 4
-) l
+JOIN `line_seed` l
 WHERE d.`number` = 'DEV-CAE-PILOTE-2026-001'
 AND NOT EXISTS (SELECT 1 FROM `document_lines` x WHERE x.`document_id` = d.`id`);--> statement-breakpoint
 
