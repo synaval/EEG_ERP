@@ -1,0 +1,163 @@
+.crm-side {
+  overflow-y: auto;
+}
+
+.ops-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 13px;
+  margin-bottom: 18px;
+}
+
+.ops-kpis button {
+  border: 1px solid var(--crm-line);
+  background: #fff;
+  padding: 15px 18px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.ops-kpis button:hover {
+  border-color: var(--crm-red);
+  transform: translateY(-1px);
+}
+
+.ops-kpis b {
+  font: 500 24px Georgia, serif;
+  color: var(--crm-red);
+}
+
+.ops-kpis span {
+  color: var(--crm-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.project-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ops-card {
+  background: #fff;
+  border: 1px solid var(--crm-line);
+  padding: 22px;
+}
+
+.ops-card-head,
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ops-card-head small {
+  color: var(--crm-muted);
+  font-size: 9px;
+}
+
+.ops-card h3 {
+  font: 500 22px Georgia, serif;
+  margin: 22px 0 7px;
+}
+
+.ops-card > p {
+  min-height: 16px;
+  color: var(--crm-muted);
+  font-size: 11px;
+}
+
+.ops-status,
+.priority {
+  display: inline-block;
+  padding: 6px 8px;
+  background: #edf0f2;
+  color: #4d5660;
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.ops-status.active {
+  background: #dff5e8;
+  color: #1e7042;
+}
+
+.ops-status.completed {
+  background: #dfeafa;
+  color: #245a91;
+}
+
+.priority.medium {
+  background: #fff2d9;
+  color: #8a5b00;
+}
+
+.priority.high {
+  background: #fee8d3;
+  color: #9a4b06;
+}
+
+.priority.critical {
+  background: #f8e0e3;
+  color: #8c1e2f;
+}
+
+.progress {
+  height: 6px;
+  margin: 24px 0 8px;
+  overflow: hidden;
+  background: #ece9e5;
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--crm-red), #e5725f);
+}
+
+.progress-meta {
+  font-size: 10px;
+}
+
+.ops-card label {
+  display: block;
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid #eee;
+  color: var(--crm-muted);
+  font-size: 9px;
+}
+
+.ops-card input[type="range"] {
+  width: 100%;
+  margin-top: 9px;
+  accent-color: var(--crm-red);
+}
+
+.low-stock {
+  background: #fff3f4;
+}
+
+.low-stock td:first-child {
+  border-left: 3px solid var(--crm-red);
+}
+
+@media (max-width: 1100px) {
+  .project-ops-grid,
+  .ops-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .project-ops-grid,
+  .ops-kpis {
+    grid-template-columns: 1fr;
+  }
+}

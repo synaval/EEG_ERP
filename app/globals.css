@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./brand.css";
+@import "./product.css";
 
 :root { --red:#b2253b; --red-deep:#8f1e30; --dark:#17191d; --ink:#292b2e; --muted:#74777a; --paper:#f5f3f0; --soft:#ebe8e4; --line:#dcd8d3; --white:#fff; --shadow:0 20px 55px rgba(23,25,29,.12); }
 *{box-sizing:border-box} html{scroll-behavior:smooth} body{margin:0;background:var(--white);color:var(--ink);font-family:Inter,Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased} a{text-decoration:none;color:inherit} img{display:block;max-width:100%} ::selection{background:var(--red);color:#fff}

@@ -1,113 +1,62 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 
-const services = [
-  { n: "01", title: "BIM & ingénierie numérique", text: "Modélisation 3D, coordination technique, conventions BIM et gestion structurée des données du projet." },
-  { n: "02", title: "Études de structures", text: "Conception et études d’exécution en béton armé et charpente métallique pour les ouvrages neufs ou réhabilités." },
-  { n: "03", title: "Études VRD", text: "Voirie, assainissement, eau potable, réseaux secs et aménagements urbains étudiés avec une approche intégrée." },
-  { n: "04", title: "Management de projet", text: "Revue de conception, coordination, suivi d’exécution et maîtrise des interfaces, des délais et de la qualité." },
+const coreServices = [
+  { n:"01", icon:"▰", title:"Construction & structures", text:"Bâtiments industriels, ouvrages métalliques, hangars et solutions constructives sur mesure." },
+  { n:"02", icon:"⚙", title:"Maintenance industrielle", text:"Maintenance préventive, corrective et curative des équipements et installations multitechniques." },
+  { n:"03", icon:"⌂", title:"Solutions modulaires", text:"Conteneurs aménagés, bureaux de chantier, laboratoires, bases vie et espaces techniques." },
+  { n:"04", icon:"⌁", title:"Études & ingénierie", text:"BIM, structures, VRD, électricité, études d’exécution, dimensionnement et coordination." },
 ];
 
-const solutions = [
-  { image: "/assets/bim-engineering.jpg", label: "BIM & coordination", meta: "Maquette numérique · Synthèse" },
-  { image: "/assets/structure-engineering.jpg", label: "Structures", meta: "Béton armé · Charpente métallique" },
-  { image: "/assets/vrd-engineering.jpg", label: "Infrastructures & VRD", meta: "Voirie · Réseaux · Hydraulique" },
-  { image: "/assets/project-supervision.jpg", label: "Pilotage de projet", meta: "Études · Exécution · Supervision" },
+const servicePortfolio = [
+  ["Construction", "Bâtiments et ouvrages industriels", "01"], ["Maintenance", "Préventive, corrective et curative", "02"],
+  ["Conteneurs", "Aménagement professionnel sur mesure", "03"], ["Hangars", "Charpente et enveloppe métallique", "04"],
+  ["Panneaux sandwich", "Isolation et bardage performants", "05"], ["Électricité", "Installation, mise aux normes et dépannage", "06"],
+  ["Sécurité", "Solutions de protection des sites", "07"], ["Groupes électrogènes", "Installation, entretien et réparation", "08"],
+  ["Réservoirs", "Fabrication et maintenance", "09"], ["Études", "BIM, structures, VRD et exécution", "10"],
+];
+
+const realizations = [
+  { image:"/assets/bim-engineering.jpg", sector:"Ingénierie", country:"Sénégal", title:"Coordination BIM & études techniques" },
+  { image:"/assets/structure-engineering.jpg", sector:"Construction", country:"Sénégal", title:"Études de structures industrielles" },
+  { image:"/assets/container-20.jpg", sector:"Modulaire", country:"Sénégal", title:"Solution conteneur professionnelle" },
+  { image:"/assets/project-supervision.jpg", sector:"Supervision", country:"Sénégal", title:"Pilotage et suivi d’exécution" },
+];
+
+const catalogue = [
+  { category:"Modulaire", name:"Conteneur maritime 20 pieds", detail:"Stockage ou base d’aménagement", image:"/assets/container-20.jpg" },
+  { category:"Modulaire", name:"Bureau conteneur 40 pieds", detail:"Isolation, électricité et finitions", image:"/assets/office.jpg" },
+  { category:"Modulaire", name:"Laboratoire mobile", detail:"Aménagement technique configurable", image:"/assets/laboratory.jpg" },
+  { category:"Énergie", name:"Centrale électrique conteneurisée", detail:"Protection et distribution sur site", image:"/assets/electrical.jpg" },
+  { category:"Construction", name:"Hangar métallique", detail:"Étude, fabrication et montage", image:"/assets/structure-engineering.jpg" },
+  { category:"Construction", name:"Panneaux sandwich", detail:"Couverture, bardage et isolation", image:"/assets/project-supervision.jpg" },
 ];
 
 const formations = ["Autodesk Revit & BIM", "AutoCAD & dessin 2D", "Thermique du bâtiment", "Fluides & réseaux MEP", "Conception solaire", "Études de prix & devis"];
 
 export default function Home() {
-  const [menu, setMenu] = useState(false);
-  return (
-    <main>
-      <header className="topbar">
-        <a className="brand" href="#accueil" aria-label="Exploit Engineering — accueil">
-          <img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering" />
-        </a>
-        <nav className={menu ? "nav open" : "nav"}>
-          <a href="#expertises" onClick={() => setMenu(false)}>Expertises</a>
-          <a href="#solutions" onClick={() => setMenu(false)}>Domaines</a>
-          <a href="#formations" onClick={() => setMenu(false)}>Formations</a>
-          <a href="#approche" onClick={() => setMenu(false)}>Notre approche</a>
-          <a className="nav-cta" href="#contact" onClick={() => setMenu(false)}>Demander un devis <span>↗</span></a>
-        </nav>
-        <button className="menu" onClick={() => setMenu(!menu)} aria-label="Ouvrir le menu">{menu ? "×" : "☰"}</button>
-      </header>
+  const [menu,setMenu]=useState(false); const [catalogQuery,setCatalogQuery]=useState(""); const [catalogCategory,setCatalogCategory]=useState("Tous"); const [quoteState,setQuoteState]=useState<{type:"idle"|"loading"|"success"|"error";message:string}>({type:"idle",message:""});
+  const filteredCatalogue=useMemo(()=>catalogue.filter(i=>(catalogCategory==="Tous"||i.category===catalogCategory)&&`${i.name} ${i.detail}`.toLowerCase().includes(catalogQuery.toLowerCase())),[catalogCategory,catalogQuery]);
+  async function submitQuote(e:FormEvent<HTMLFormElement>){e.preventDefault();setQuoteState({type:"loading",message:"Envoi en cours…"});const form=new FormData(e.currentTarget);const payload=Object.fromEntries(form.entries());const response=await fetch("/api/quote-requests",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const body=await response.json();if(response.ok){setQuoteState({type:"success",message:`Demande enregistrée — référence ${body.reference}`});e.currentTarget.reset()}else setQuoteState({type:"error",message:body.error||"La demande n’a pas pu être envoyée."})}
+  return <main>
+    <header className="topbar"><a className="brand" href="#accueil" aria-label="Exploit Engineering Group — accueil"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering Group" /></a><nav className={menu?"nav open":"nav"}><a href="#services" onClick={()=>setMenu(false)}>Services</a><a href="#realisations" onClick={()=>setMenu(false)}>Réalisations</a><a href="#catalogue" onClick={()=>setMenu(false)}>Catalogue</a><a href="#formations" onClick={()=>setMenu(false)}>Formations</a><a className="nav-cta" href="#devis" onClick={()=>setMenu(false)}>Demander un devis <span>↗</span></a></nav><button className="menu" onClick={()=>setMenu(!menu)} aria-label="Ouvrir le menu">{menu?"×":"☰"}</button></header>
 
-      <section className="hero" id="accueil">
-        <div className="hero-copy">
-          <div className="eyebrow"><span /> Études · BIM · Infrastructures</div>
-          <h1>L’ingénierie qui donne<br /><em>vie aux projets.</em></h1>
-          <p>Exploit Engineering accompagne les maîtres d’ouvrage, architectes et entreprises, de la conception à l’exécution, avec une ingénierie multidisciplinaire portée par le BIM.</p>
-          <div className="hero-actions">
-            <a className="btn primary" href="#contact">Parler de votre projet <span>→</span></a>
-            <a className="text-link" href="#solutions">Explorer nos expertises <span>↓</span></a>
-          </div>
-          <div className="hero-proof">
-            <div><strong>BIM</strong><span>coordination numérique</span></div>
-            <div><strong>VRD</strong><span>infrastructures intégrées</span></div>
-            <div><strong>GC</strong><span>structures & génie civil</span></div>
-          </div>
-        </div>
-        <div className="hero-visual">
-          <div className="hero-image"><img src="/assets/bim-model.jpg" alt="Maquette numérique d’un projet d’ingénierie" /></div>
-          <div className="float-card"><span className="pulse" /><div><b>Votre projet, notre ingénierie</b><small>Concevoir · Coordonner · Optimiser</small></div></div>
-          <div className="vertical-word">EXPLOIT</div>
-        </div>
-      </section>
+    <section className="hero" id="accueil"><div className="hero-copy"><div className="eyebrow"><span/> Construction · Ingénierie · Maintenance</div><h1>Votre partenaire pour<br/><em>faire fonctionner l’industrie.</em></h1><p>Exploit Engineering Group conçoit, réalise, met aux normes et maintient les installations, infrastructures et équipements professionnels — du diagnostic à la mise en service.</p><div className="hero-actions"><a className="btn primary" href="#devis">Obtenir une étude <span>→</span></a><a className="text-link" href="#services">Explorer nos métiers <span>↓</span></a></div><div className="hero-proof"><div><strong>360°</strong><span>conception à maintenance</span></div><div><strong>BIM</strong><span>ingénierie numérique</span></div><div><strong>SAV</strong><span>interventions suivies</span></div></div></div><div className="hero-visual"><div className="hero-image"><img src="/assets/bim-model.jpg" alt="Projet industriel suivi par Exploit Engineering"/></div><div className="float-card"><span className="pulse"/><div><b>Un interlocuteur, toute la chaîne</b><small>Étudier · Réaliser · Maintenir</small></div></div><div className="vertical-word">EXPLOIT</div></div></section>
+    <section className="trustline"><span>Des solutions pour</span><b>INDUSTRIE</b><i>•</i><b>BTP</b><i>•</i><b>ÉNERGIE</b><i>•</i><b>INFRASTRUCTURES</b><i>•</i><b>SERVICES</b></section>
 
-      <section className="trustline"><span>Une expertise au service de</span><b>BÂTIMENT</b><i>•</i><b>INFRASTRUCTURES</b><i>•</i><b>INDUSTRIE</b><i>•</i><b>ÉNERGIE</b></section>
+    <section className="section services" id="services"><div className="section-head"><div><div className="eyebrow"><span/> Nos pôles d’expertise</div><h2>Concevoir. Réaliser.<br/>Maintenir.</h2></div><p>EEG mobilise des compétences complémentaires pour apporter une réponse technique, opérationnelle et durable à chaque besoin.</p></div><div className="service-grid">{coreServices.map(s=><article className="service-card" key={s.n}><span className="num">{s.n}</span><div className="service-icon">{s.icon}</div><h3>{s.title}</h3><p>{s.text}</p><a href="#devis">Étudier mon besoin <span>↗</span></a></article>)}</div><div className="portfolio-grid">{servicePortfolio.map(([title,text,n])=><a href="#devis" className="portfolio-item" key={title}><span>{n}</span><div><b>{title}</b><small>{text}</small></div><i>↗</i></a>)}</div></section>
 
-      <section className="section services" id="expertises">
-        <div className="section-head">
-          <div><div className="eyebrow"><span /> Nos expertises</div><h2>Concevoir juste.<br />Construire mieux.</h2></div>
-          <p>Nos prestations couvrent les phases de conception et d’exécution, avec une attention constante portée à la coordination, à la constructibilité et à la performance.</p>
-        </div>
-        <div className="service-grid">
-          {services.map((s) => <article className="service-card" key={s.n}><span className="num">{s.n}</span><div className="service-icon">⌁</div><h3>{s.title}</h3><p>{s.text}</p><a href="#contact">Étudier mon besoin <span>↗</span></a></article>)}
-        </div>
-      </section>
+    <section className="section projects" id="realisations"><div className="section-head light"><div><div className="eyebrow"><span/> Réalisations & capacités</div><h2>Le terrain comme<br/>preuve d’exécution.</h2></div><p>Des interventions organisées autour de l’usage réel, de la qualité d’exécution et de la continuité des opérations.</p></div><div className="realization-grid">{realizations.map(r=><article className="realization" key={r.title}><img src={r.image} alt={r.title}/><div className="shade"/><div className="project-copy"><small>{r.sector} · {r.country}</small><h3>{r.title}</h3></div></article>)}</div></section>
 
-      <section className="section projects" id="solutions">
-        <div className="section-head light">
-          <div><div className="eyebrow"><span /> Domaines d’intervention</div><h2>Une vision globale.<br />Des études précises.</h2></div>
-          <p>La complémentarité de nos métiers permet d’anticiper les interfaces et de proposer des solutions cohérentes à chaque étape du projet.</p>
-        </div>
-        <div className="project-grid">
-          {solutions.map((s) => <article className="project" key={s.label}><img src={s.image} alt={s.label} /><div className="shade" /><div className="project-copy"><small>{s.meta}</small><h3>{s.label}</h3></div></article>)}
-        </div>
-      </section>
+    <section className="section catalogue" id="catalogue"><div className="section-head"><div><div className="eyebrow"><span/> Catalogue EEG</div><h2>Trouver la bonne<br/><em>solution technique.</em></h2></div><p>Parcourez les principales familles de solutions. Les prix sont établis sur devis selon les dimensions, options, site et conditions d’exécution.</p></div><div className="catalog-tools"><input value={catalogQuery} onChange={e=>setCatalogQuery(e.target.value)} placeholder="Rechercher une solution…" aria-label="Rechercher dans le catalogue"/><div>{["Tous","Modulaire","Construction","Énergie"].map(c=><button className={catalogCategory===c?"active":""} onClick={()=>setCatalogCategory(c)} key={c}>{c}</button>)}</div></div><div className="catalog-grid">{filteredCatalogue.map(item=><article key={item.name}><div className="catalog-image"><img src={item.image} alt={item.name}/><span>{item.category}</span></div><div className="catalog-copy"><h3>{item.name}</h3><p>{item.detail}</p><div><b>Sur devis</b><a href="#devis">Configurer ↗</a></div></div></article>)}</div></section>
 
-      <section className="section training" id="formations">
-        <div className="training-intro">
-          <div className="eyebrow"><span /> Exploit Academy</div>
-          <h2>Former les talents.<br /><em>Accélérer la maîtrise.</em></h2>
-          <p>Des parcours de prise en main et de perfectionnement, animés autour des usages concrets des professionnels de l’ingénierie et du bâtiment.</p>
-          <a className="btn primary" href="mailto:exploit.engin@gmail.com?subject=Demande%20de%20formation">Recevoir le catalogue <span>↗</span></a>
-        </div>
-        <div className="training-list">
-          {formations.map((item, index) => <div key={item}><span>0{index + 1}</span><b>{item}</b><i>↗</i></div>)}
-        </div>
-      </section>
+    <section className="section training" id="formations"><div className="training-intro"><div className="eyebrow"><span/> Exploit Academy</div><h2>Former les talents.<br/><em>Accélérer la maîtrise.</em></h2><p>Des parcours de prise en main et de perfectionnement fondés sur les usages concrets des professionnels de l’ingénierie, de la construction et de la maintenance.</p><a className="btn primary" href="mailto:exploit.engin@gmail.com?subject=Demande%20de%20formation">Recevoir le catalogue <span>↗</span></a></div><div className="training-list">{formations.map((item,index)=><div key={item}><span>0{index+1}</span><b>{item}</b><i>↗</i></div>)}</div></section>
 
-      <section className="section process" id="approche">
-        <div className="process-copy"><div className="eyebrow"><span /> Notre méthode</div><h2>Du concept au chantier,<br /><em>sans zone grise.</em></h2><p>Une méthode lisible, collaborative et orientée vers la maîtrise technique du projet.</p></div>
-        <ol>
-          <li><span>01</span><div><b>Comprendre</b><p>Programme, données d’entrée, contraintes, objectifs et interfaces.</p></div></li>
-          <li><span>02</span><div><b>Concevoir</b><p>Scénarios techniques, dimensionnement et production des livrables.</p></div></li>
-          <li><span>03</span><div><b>Coordonner</b><p>Modélisation BIM, synthèse et résolution des points d’interface.</p></div></li>
-          <li><span>04</span><div><b>Accompagner</b><p>Assistance technique, suivi d’exécution et maîtrise des modifications.</p></div></li>
-        </ol>
-      </section>
+    <section className="quote-section" id="devis"><div className="quote-intro"><div className="eyebrow"><span/> Demande de devis</div><h2>Décrivez le besoin.<br/><em>Nous cadrons la solution.</em></h2><p>Votre demande est automatiquement transmise au CRM EEG pour qualification et suivi commercial.</p><ul><li>Référence de suivi immédiate</li><li>Rappel par l’équipe commerciale</li><li>Proposition adaptée au site et aux contraintes</li></ul></div><form className="quote-form" onSubmit={submitQuote}><input className="honey" name="website" tabIndex={-1} autoComplete="off"/><div className="form-pair"><label>Nom et prénom<input name="contactName" required/></label><label>Entreprise<input name="company"/></label></div><div className="form-pair"><label>Téléphone<input name="phone" required/></label><label>E-mail<input name="email" type="email"/></label></div><div className="form-pair"><label>Service recherché<select name="service" required><option value="">Sélectionner</option>{servicePortfolio.map(s=><option value={s[0]} key={s[0]}>{s[0]}</option>)}</select></label><label>Localisation du site<input name="siteLocation" placeholder="Ville, région ou adresse"/></label></div><label>Décrivez votre besoin<textarea name="description" required minLength={15} rows={5} placeholder="Dimensions, équipements, contraintes, délai souhaité…"/></label><label>Budget indicatif<select name="budgetRange"><option value="">Non défini</option><option>Moins de 5 millions FCFA</option><option>5 à 20 millions FCFA</option><option>20 à 100 millions FCFA</option><option>Plus de 100 millions FCFA</option></select></label><button disabled={quoteState.type==="loading"} className="btn primary" type="submit">{quoteState.type==="loading"?"Transmission…":"Envoyer ma demande"}<span>→</span></button>{quoteState.type!=="idle"&&<p className={`form-feedback ${quoteState.type}`}>{quoteState.message}</p>}</form></section>
 
-      <section className="cta" id="contact">
-        <div><div className="eyebrow"><span /> Votre prochain projet</div><h2>Vous avez un besoin.<br />Nous avons le plan.</h2></div>
-        <div><p>Décrivez-nous votre projet et recevez une première orientation technique adaptée.</p><a className="btn white" href="mailto:exploit.engin@gmail.com?subject=Demande%20d%27étude">Demander une étude <span>↗</span></a></div>
-      </section>
-
-      <footer><div className="footer-brand"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering" /><p>La passion de l’ingénierie.</p></div><div><b>Navigation</b><a href="#expertises">Expertises</a><a href="#solutions">Domaines</a><a href="#formations">Formations</a><a href="#approche">Notre approche</a><a href="/crm">Espace équipe</a></div><div><b>Contact</b><span>Ouakam, Dakar, Sénégal</span><a href="tel:+221338660404">Tél. : +221 33 866 04 04</a><a href="tel:+221761301929">Port. : +221 76 130 19 29</a><a href="mailto:exploit.engin@gmail.com">exploit.engin@gmail.com</a></div><div className="copyright">© 2026 Exploit Engineering. Tous droits réservés.</div></footer>
-    </main>
-  );
+    <section className="section process" id="approche"><div className="process-copy"><div className="eyebrow"><span/> Méthode EEG</div><h2>Du besoin au résultat,<br/><em>sans zone grise.</em></h2><p>Une conduite d’affaire claire, documentée et pilotée par les exigences de qualité, de sécurité, de coût et de délai.</p></div><ol><li><span>01</span><div><b>Diagnostiquer</b><p>Besoin, site, équipements, risques, contraintes et données d’entrée.</p></div></li><li><span>02</span><div><b>Concevoir & chiffrer</b><p>Solution technique, planning, moyens, offre et livrables.</p></div></li><li><span>03</span><div><b>Réaliser & contrôler</b><p>Exécution, supervision, contrôles qualité et reporting digital.</p></div></li><li><span>04</span><div><b>Maintenir & améliorer</b><p>SAV, maintenance, historique des actifs et amélioration continue.</p></div></li></ol></section>
+    <section className="cta" id="contact"><div><div className="eyebrow"><span/> Exploit Engineering Group</div><h2>Un projet industriel ?<br/>Parlons résultats.</h2></div><div><p>Notre équipe vous accompagne de l’étude initiale jusqu’à la maintenance de vos installations.</p><a className="btn white" href="#devis">Démarrer une demande <span>↗</span></a></div></section>
+    <footer><div className="footer-brand"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering Group"/><p>La passion de l’ingénierie.</p></div><div><b>Navigation</b><a href="#services">Services</a><a href="#realisations">Réalisations</a><a href="#catalogue">Catalogue</a><a href="#devis">Demande de devis</a><a href="/crm">Espace équipe</a></div><div><b>Contact</b><span>Ouakam, Dakar, Sénégal</span><a href="tel:+221338660404">Tél. : +221 33 866 04 04</a><a href="tel:+221761301929">Port. : +221 76 130 19 29</a><a href="mailto:exploit.engin@gmail.com">exploit.engin@gmail.com</a></div><div className="copyright">© 2026 Exploit Engineering Group. Tous droits réservés.</div></footer>
+  </main>
 }
