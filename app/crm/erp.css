@@ -264,6 +264,72 @@
   font-size: 11px;
 }
 
+.module-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 24;
+  margin: -12px 0 20px;
+  border: 1px solid #dfe3e6;
+  background: #fff;
+  box-shadow: 0 8px 24px #10263d0a;
+}
+
+.module-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 0;
+  color: #82909a;
+  font-size: 8px;
+}
+
+.module-breadcrumb i { color: #d56a1f; font-style: normal; }
+.module-breadcrumb b { color: #344957; font-weight: 700; }
+
+.module-navbar nav {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 0 8px;
+  scrollbar-width: thin;
+}
+
+.module-navbar nav button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  padding: 4px 13px 1px;
+  color: #667580;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.module-navbar nav button:hover { background: #f7f8f9; color: #10263d; }
+.module-navbar nav button.active { border-bottom-color: #ed7a22; color: #10263d; background: #fff8f2; }
+.module-navbar nav button b {
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 20px;
+  background: #eef1f3;
+  color: #687783;
+  font-size: 7px;
+}
+.module-navbar nav button.active b { background: #ed7a22; color: #fff; }
+
+.intervention-kpis .kpi { border-top: 3px solid #5ca7d4; box-shadow: 0 8px 20px #10263d0b; }
+.intervention-kpis .kpi:nth-child(2) { border-top-color: #d75245; }
+.intervention-kpis .kpi:nth-child(3) { border-top-color: #e5a32e; }
+.intervention-kpis .kpi:nth-child(4) { border-top-color: #39a768; }
+
 .erp-head-right {
   display: flex;
   align-items: center;
@@ -700,6 +766,9 @@
     max-width: none;
     justify-content: flex-start;
   }
+  .module-navbar { position: static; margin-top: -8px; }
+  .module-breadcrumb { display: none; }
+  .module-navbar nav { padding-top: 0; }
   .erp-welcome {
     grid-template-columns: 1fr;
   }
@@ -735,6 +804,8 @@
   .erp-head-right > button {
     flex: 1;
   }
+  .module-navbar { margin-right: -14px; margin-left: -14px; border-right: 0; border-left: 0; }
+  .module-navbar nav button { min-height: 45px; padding-right: 11px; padding-left: 11px; }
   .erp-welcome {
     padding: 28px 22px;
   }
