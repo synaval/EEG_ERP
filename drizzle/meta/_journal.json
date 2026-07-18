@@ -15,6 +15,13 @@
       "when": 1784399160515,
       "tag": "0001_steep_matthew_murdock",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1784400329295,
+      "tag": "0002_cool_vampiro",
+      "breakpoints": true
     }
   ]
 }

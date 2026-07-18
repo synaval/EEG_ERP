@@ -137,3 +137,131 @@ export const hseEvents = sqliteTable("hse_events", {
   dueDate: text("due_date").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const suppliers = sqliteTable("suppliers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  contactName: text("contact_name").notNull().default(""),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  taxId: text("tax_id").notNull().default(""),
+  status: text("status").notNull().default("active"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const salesOrders = sqliteTable("sales_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  clientId: integer("client_id").notNull().references(() => clients.id),
+  dealId: integer("deal_id").references(() => deals.id),
+  number: text("number").notNull().unique(),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("draft"),
+  totalXof: integer("total_xof").notNull().default(0),
+  deliveryDate: text("delivery_date").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const purchaseOrders = sqliteTable("purchase_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  projectId: integer("project_id").references(() => projects.id),
+  number: text("number").notNull().unique(),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("draft"),
+  totalXof: integer("total_xof").notNull().default(0),
+  expectedDate: text("expected_date").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const projectTasks = sqliteTable("project_tasks", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("todo"),
+  assignee: text("assignee").notNull().default(""),
+  plannedHours: integer("planned_hours").notNull().default(0),
+  loggedHours: integer("logged_hours").notNull().default(0),
+  dueDate: text("due_date").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const employees = sqliteTable("employees", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  employeeNumber: text("employee_number").notNull().unique(),
+  fullName: text("full_name").notNull(),
+  jobTitle: text("job_title").notNull().default(""),
+  department: text("department").notNull().default(""),
+  email: text("email").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  qualification: text("qualification").notNull().default(""),
+  status: text("status").notNull().default("active"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const leaveRequests = sqliteTable("leave_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  leaveType: text("leave_type").notNull().default("annual"),
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date").notNull(),
+  status: text("status").notNull().default("pending"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const timeEntries = sqliteTable("time_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  projectId: integer("project_id").references(() => projects.id),
+  interventionId: integer("intervention_id").references(() => interventions.id),
+  workDate: text("work_date").notNull(),
+  hours: integer("hours").notNull().default(0),
+  description: text("description").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const qualityRecords = sqliteTable("quality_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").references(() => projects.id),
+  recordType: text("record_type").notNull().default("inspection"),
+  title: text("title").notNull(),
+  severity: text("severity").notNull().default("low"),
+  status: text("status").notNull().default("open"),
+  owner: text("owner").notNull().default(""),
+  dueDate: text("due_date").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const fleetVehicles = sqliteTable("fleet_vehicles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  registration: text("registration").notNull().unique(),
+  makeModel: text("make_model").notNull(),
+  vehicleType: text("vehicle_type").notNull().default("utility"),
+  status: text("status").notNull().default("available"),
+  driver: text("driver").notNull().default(""),
+  nextService: text("next_service").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const expenseEntries = sqliteTable("expense_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").references(() => projects.id),
+  supplierId: integer("supplier_id").references(() => suppliers.id),
+  category: text("category").notNull(),
+  label: text("label").notNull(),
+  amountXof: integer("amount_xof").notNull().default(0),
+  expenseDate: text("expense_date").notNull(),
+  status: text("status").notNull().default("pending"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const workOrders = sqliteTable("work_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").references(() => projects.id),
+  reference: text("reference").notNull().unique(),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("planned"),
+  progress: integer("progress").notNull().default(0),
+  plannedStart: text("planned_start").notNull().default(""),
+  plannedEnd: text("planned_end").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
