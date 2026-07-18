@@ -1,8 +1,16 @@
 .erp-shell {
-  --crm-red: #d56a1f;
-  --crm-dark: #10263d;
-  --erp-blue: #183d5d;
-  --erp-steel: #6f7d88;
+  --crm-red: #a72436;
+  --crm-dark: #2d2f32;
+  --crm-bg: #f4f4f2;
+  --crm-line: #dededb;
+  --crm-muted: #74777a;
+  --erp-blue: #5a5655;
+  --erp-steel: #989998;
+  --eeg-red: #a72436;
+  --eeg-red-dark: #801a29;
+  --eeg-graphite: #2d2f32;
+  --eeg-steel: #989998;
+  --eeg-silver: #e7e7e5;
 }
 
 .network-state {
@@ -892,4 +900,217 @@
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+/* Exploit Engineering — alignement officiel de la marque */
+.erp-shell {
+  grid-template-columns: 270px minmax(0, 1fr);
+  color: var(--eeg-graphite);
+  font-family: Inter, "Arial Narrow", Arial, sans-serif;
+}
+
+.erp-shell h1,
+.erp-shell h2,
+.erp-shell h3,
+.erp-shell .kpi strong,
+.erp-shell .app-grid button b,
+.erp-shell .dashboard-band b,
+.erp-shell .erp-welcome-stat b {
+  font-family: Inter, "Arial Narrow", Arial, sans-serif;
+  letter-spacing: -.025em;
+}
+
+.erp-side {
+  background: linear-gradient(180deg, #323438 0%, #202226 56%, #17191c 100%);
+  border-right: 1px solid #111316;
+  padding: 18px 15px;
+}
+
+.erp-side .erp-brand {
+  display: flex;
+  width: 100%;
+  min-height: 86px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0 14px;
+  padding: 15px 12px 13px;
+  overflow: hidden;
+  border: 1px solid #ffffff18;
+  border-top: 4px solid var(--eeg-red);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 0 13px 28px #0000002b;
+}
+
+.erp-side .erp-brand img {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  object-fit: contain;
+}
+
+.erp-suite {
+  margin: 0 5px 13px;
+  padding-bottom: 13px;
+  border-bottom-color: #ffffff19;
+}
+
+.erp-suite > span {
+  width: 38px;
+  height: 38px;
+  background: var(--eeg-red);
+  box-shadow: inset 0 -3px 0 #0002;
+}
+
+.erp-suite b { font-size: 9px; letter-spacing: .1em; }
+.erp-suite small { color: #a5a6a7; }
+
+.erp-side nav {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #66676a transparent;
+}
+
+.erp-side nav button { border-left: 3px solid transparent; color: #c4c5c6; }
+.erp-side nav button span { color: #aeb0b2; }
+.erp-side nav button:hover { background: #ffffff0a; color: #fff; }
+.erp-side nav button.active {
+  border-left-color: var(--eeg-red);
+  background: linear-gradient(90deg, #a724362b, #ffffff08);
+  color: #fff;
+}
+.erp-side nav button.active span { color: #e07180; }
+
+.erp-main {
+  background:
+    linear-gradient(90deg, #a7243605 1px, transparent 1px) 0 0 / 88px 88px,
+    linear-gradient(#98999808 1px, transparent 1px) 0 0 / 88px 88px,
+    var(--crm-bg);
+}
+
+.erp-header { border-bottom: 1px solid #d9d9d6; padding-bottom: 21px; }
+.erp-header > div:first-child { padding-left: 16px; border-left: 4px solid var(--eeg-red); }
+.erp-header h1 { color: var(--eeg-graphite); font-weight: 760; }
+.erp-header p { color: #737679; }
+.erp-header small,
+.erp-panel-head small,
+.module-breadcrumb i,
+.notification-popover header small,
+.company-dossier > header small,
+.evidence-modal > header small,
+.ai-workspace > aside > small,
+.datahub-hero small { color: var(--eeg-red); }
+
+.erp-head-right > button,
+.erp-welcome-stat button,
+.evidence-grid form button,
+.report-link,
+.sync-button,
+.ai-chat form button,
+.erp-form .submit {
+  background: var(--eeg-red);
+}
+
+.erp-head-right > button:hover,
+.erp-welcome-stat button:hover,
+.sync-button:hover,
+.erp-form .submit:hover { background: var(--eeg-red-dark); }
+
+.notification-trigger { color: var(--eeg-graphite) !important; }
+.notification-trigger b { background: var(--eeg-red); }
+.notification-popover header button { color: var(--eeg-red); }
+.notification-popover > div > button { border-left-color: var(--eeg-red); background: #fff7f8; }
+.notification-popover h3,
+.notification-popover b { color: var(--eeg-graphite); }
+
+.module-navbar { border-top: 3px solid var(--eeg-red); }
+.module-navbar nav button.active {
+  border-bottom-color: var(--eeg-red);
+  background: #fff6f7;
+  color: var(--eeg-graphite);
+}
+.module-navbar nav button.active b { background: var(--eeg-red); }
+
+.erp-welcome {
+  background:
+    linear-gradient(110deg, #2d2f32f7 0%, #4b4d50ee 65%, #a72436c9 130%),
+    url("/assets/bim-model.jpg") center/cover;
+  border-bottom: 5px solid var(--eeg-red);
+}
+.erp-welcome small,
+.erp-welcome h2 em { color: #ef9ba6; }
+.erp-welcome p { color: #d4d5d6; }
+
+.app-grid button:hover { border-color: var(--eeg-red); box-shadow: 0 12px 30px #a7243617; }
+.app-icon { background: #f6e9eb; color: var(--eeg-red); }
+.app-grid button b,
+.erp-panel-head h2,
+.dashboard-band b,
+.kpi strong,
+.connector-card h3,
+.export-grid h3 { color: var(--eeg-graphite); }
+
+.text-action,
+.client-link,
+.dashboard-band button,
+.panel-head button { color: var(--eeg-red); }
+
+.dossier-meta small,
+.erp-modal > header small,
+.ai-messages article small { color: var(--eeg-red); }
+
+.company-dossier > header,
+.evidence-modal > header,
+.ai-workspace > aside,
+.datahub-hero {
+  background: linear-gradient(135deg, #25272a, #4f5052 72%, #a72436 145%);
+}
+.company-dossier > header small,
+.evidence-modal > header small,
+.ai-workspace > aside > small,
+.datahub-hero small { color: #f0a0aa; }
+.evidence-actions button,
+.evidence-actions button:first-child { background: var(--eeg-red); }
+.evidence-notice { border-left-color: var(--eeg-red); }
+.evidence-grid li a { color: var(--eeg-red); }
+.ai-workspace > aside > span { background: var(--eeg-red); }
+.ai-empty b { color: var(--eeg-graphite); }
+.ai-ready,
+.ai-setup { border-left-color: var(--eeg-red); }
+.intervention-kpis .kpi { border-top-color: var(--eeg-steel); }
+.intervention-kpis .kpi:nth-child(2) { border-top-color: var(--eeg-red); }
+.intervention-kpis .kpi:nth-child(3) { border-top-color: #5a5655; }
+.intervention-kpis .kpi:nth-child(4) { border-top-color: #3f8d62; }
+.datahub-kpis .kpi { border-top-color: var(--eeg-steel); }
+.datahub-kpis .kpi:nth-child(2) { border-top-color: #5a5655; }
+.datahub-kpis .kpi:nth-child(3),
+.datahub-kpis .kpi:nth-child(4) { border-top-color: var(--eeg-red); }
+.connector-card.running { border-top-color: var(--eeg-red); }
+.connector-card > header > div > span { background: #f2e8ea; color: var(--eeg-red); }
+.connector-card header small { color: var(--eeg-red); }
+.export-grid article > span { background: #f6e9eb; color: var(--eeg-red); }
+.export-actions a:first-child { border-color: var(--eeg-red); background: var(--eeg-red); }
+
+.erp-search:focus-within {
+  border-color: var(--eeg-red);
+  box-shadow: 0 0 0 3px #a7243612;
+}
+.erp-shell button:focus-visible,
+.erp-shell a:focus-visible,
+.erp-shell input:focus-visible,
+.erp-shell select:focus-visible,
+.erp-shell textarea:focus-visible {
+  outline: 3px solid #a7243645;
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .erp-shell { grid-template-columns: 1fr; }
+  .erp-side { border-right: 0; border-bottom: 4px solid var(--eeg-red); }
+  .erp-side .erp-brand { width: min(250px, 78vw); min-height: 78px; margin-bottom: 12px; }
+  .erp-side nav { overflow-x: auto; overflow-y: hidden; padding-right: 0; }
+  .erp-header > div:first-child { padding-left: 12px; }
 }

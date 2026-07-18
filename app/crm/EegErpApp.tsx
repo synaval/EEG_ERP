@@ -105,8 +105,8 @@ export default function EegErpApp({userName}:{userName:string}) {
   const navigate=useCallback((target:string)=>{setModule(target);setView("overview");setQuery("")},[]);
   return <main className="crm-shell erp-shell">
     <aside className="crm-side erp-side">
-      <Link href="/" className="crm-logo"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering"/></Link>
-      <div className="erp-suite"><span>EEG</span><div><b>OPERATIONS</b><small>Suite métier intégrée</small></div></div>
+      <Link href="/" className="crm-logo erp-brand" aria-label="Retour au site Exploit Engineering" title="Exploit Engineering — La passion de l’ingénierie"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering — La passion de l’ingénierie"/></Link>
+      <div className="erp-suite"><span>ERP</span><div><b>EEG BUSINESS SUITE</b><small>Plateforme opérationnelle</small></div></div>
       <nav>{modules.map(([id,name,icon])=><button key={id} className={module===id?"active":""} onClick={()=>navigate(id)}><span>{icon}</span>{name}</button>)}</nav>
       <div className="crm-user"><small>SESSION SÉCURISÉE</small><b>{userName}</b><a href="/signout-with-chatgpt?return_to=/">Déconnexion</a></div>
     </aside>
