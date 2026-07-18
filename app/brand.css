@@ -1,0 +1,9 @@
+.hero .hero-image img {
+  object-position: 56% center;
+  filter: grayscale(.24) saturate(.32) contrast(1.07);
+  transform: scale(1.14);
+}
+
+@media (max-width: 950px) {
+  .hero .hero-image img { transform: scale(1.06); }
+}
