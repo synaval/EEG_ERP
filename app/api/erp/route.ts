@@ -10,8 +10,12 @@ import {
   hseEvents,
   interventions,
   inventoryItems,
+  journalEntries,
+  journalLines,
+  ledgerAccounts,
   leaveRequests,
   maintenanceAssets,
+  notifications,
   payments,
   projectTasks,
   projects,
@@ -36,11 +40,26 @@ const allowed = (value: unknown, values: string[], fallback: string) => values.i
 export async function GET() {
   if (!(await getCrmUser())) return error("Accès refusé", 403);
   const db = getDb();
+  const existingAccounts = await db.select({ id: ledgerAccounts.id }).from(ledgerAccounts).limit(1);
+  if (!existingAccounts.length) {
+    await db.insert(ledgerAccounts).values([
+      { code: "401", name: "Fournisseurs", accountType: "liability" },
+      { code: "411", name: "Clients", accountType: "asset" },
+      { code: "443", name: "TVA facturée", accountType: "liability" },
+      { code: "445", name: "TVA récupérable", accountType: "asset" },
+      { code: "521", name: "Banque", accountType: "asset" },
+      { code: "571", name: "Caisse", accountType: "asset" },
+      { code: "601", name: "Achats de marchandises", accountType: "expense" },
+      { code: "622", name: "Services extérieurs", accountType: "expense" },
+      { code: "701", name: "Ventes de marchandises", accountType: "revenue" },
+      { code: "706", name: "Prestations de services", accountType: "revenue" },
+    ]).onConflictDoNothing();
+  }
   const [
     clientRows, dealRows, documentRows, paymentRows, requestRows, projectRows,
     taskRows, interventionRows, assetRows, inventoryRows, ticketRows, hseRows,
     supplierRows, saleRows, purchaseRows, employeeRows, leaveRows, timeRows,
-    qualityRows, fleetRows, expenseRows, workOrderRows,
+    qualityRows, fleetRows, expenseRows, workOrderRows, accountRows, journalRows, journalLineRows,
   ] = await Promise.all([
     db.select().from(clients).orderBy(desc(clients.id)),
     db.select().from(deals).orderBy(desc(deals.id)),
@@ -64,6 +83,9 @@ export async function GET() {
     db.select().from(fleetVehicles).orderBy(desc(fleetVehicles.id)),
     db.select().from(expenseEntries).orderBy(desc(expenseEntries.id)),
     db.select().from(workOrders).orderBy(desc(workOrders.id)),
+    db.select().from(ledgerAccounts).orderBy(ledgerAccounts.code),
+    db.select().from(journalEntries).orderBy(desc(journalEntries.id)),
+    db.select().from(journalLines).orderBy(desc(journalLines.id)),
   ]);
   return Response.json({
     clients: clientRows, deals: dealRows, documents: documentRows, payments: paymentRows,
@@ -73,14 +95,43 @@ export async function GET() {
     salesOrders: saleRows, purchaseOrders: purchaseRows, employees: employeeRows,
     leaveRequests: leaveRows, timeEntries: timeRows, qualityRecords: qualityRows,
     fleetVehicles: fleetRows, expenses: expenseRows, workOrders: workOrderRows,
+    ledgerAccounts: accountRows, journalEntries: journalRows, journalLines: journalLineRows,
   });
 }
 
 export async function POST(request: Request) {
-  if (!(await getCrmUser())) return error("Accès refusé", 403);
+  const user = await getCrmUser();
+  if (!user) return error("Accès refusé", 403);
   const payload = await request.json() as Record<string, unknown>;
   const action = clean(payload.action, 80);
   const db = getDb();
+
+  if (action === "createLedgerAccount") {
+    const code = clean(payload.code, 20); const name = clean(payload.name, 160);
+    if (!code || !name) return error("Code et intitulé du compte obligatoires");
+    const [row] = await db.insert(ledgerAccounts).values({ code, name, accountType: allowed(payload.accountType, ["asset", "liability", "equity", "revenue", "expense"], "asset") }).returning();
+    return Response.json({ row }, { status: 201 });
+  }
+  if (action === "createJournalEntry") {
+    const entryDate = clean(payload.entryDate, 20); const label = clean(payload.label, 220);
+    const debitAccountId = Number(payload.debitAccountId); const creditAccountId = Number(payload.creditAccountId); const amountXof = integer(payload.amountXof);
+    if (!entryDate || !label || !debitAccountId || !creditAccountId || debitAccountId === creditAccountId || !amountXof) return error("Écriture incomplète : deux comptes distincts et un montant positif sont requis");
+    const [entry] = await db.insert(journalEntries).values({ number: ref("ECR"), entryDate, label, reference: clean(payload.reference, 100), createdBy: user.email.toLowerCase() }).returning();
+    const common = { entryId: entry.id, projectId: Number(payload.projectId) || null, clientId: Number(payload.clientId) || null, supplierId: Number(payload.supplierId) || null, memo: clean(payload.memo, 300) };
+    await db.insert(journalLines).values([
+      { ...common, accountId: debitAccountId, debitXof: amountXof, creditXof: 0 },
+      { ...common, accountId: creditAccountId, debitXof: 0, creditXof: amountXof },
+    ]);
+    return Response.json({ row: entry }, { status: 201 });
+  }
+  if (action === "postJournalEntry") {
+    const entryId = Number(payload.id);
+    const lines = await db.select().from(journalLines).where(eq(journalLines.entryId, entryId));
+    const debit = lines.reduce((sum, line) => sum + line.debitXof, 0); const credit = lines.reduce((sum, line) => sum + line.creditXof, 0);
+    if (!lines.length || debit <= 0 || debit !== credit) return error("L’écriture n’est pas équilibrée");
+    await db.update(journalEntries).set({ status: "posted" }).where(eq(journalEntries.id, entryId));
+    return Response.json({ ok: true });
+  }
 
   if (action === "createClient") {
     const name = clean(payload.name, 140); if (!name) return error("Le nom est obligatoire");
@@ -165,7 +216,10 @@ export async function POST(request: Request) {
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateInventoryQuantity") {
-    await db.update(inventoryItems).set({ quantity: integer(payload.quantity) }).where(eq(inventoryItems.id, Number(payload.id)));
+    const quantity = integer(payload.quantity); const id = Number(payload.id);
+    await db.update(inventoryItems).set({ quantity }).where(eq(inventoryItems.id, id));
+    const [item] = await db.select().from(inventoryItems).where(eq(inventoryItems.id, id)).limit(1);
+    if (item && quantity <= item.minimumStock) await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: "Seuil de stock atteint", message: `${item.name} : ${quantity} ${item.unit} disponibles`, type: "warning", entityType: "inventory", entityId: item.id });
     return Response.json({ ok: true });
   }
   if (action === "createDocument") {
@@ -211,6 +265,7 @@ export async function POST(request: Request) {
   if (action === "createHseEvent") {
     const title = clean(payload.title, 220); if (!title) return error("Objet HSE obligatoire");
     const [row] = await db.insert(hseEvents).values({ projectId: Number(payload.projectId) || null, eventType: clean(payload.eventType, 60) || "inspection", title, severity: clean(payload.severity, 30) || "low", actionOwner: clean(payload.actionOwner, 140), dueDate: clean(payload.dueDate, 20) }).returning();
+    if (["high", "critical"].includes(row.severity)) await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: "Alerte HSE", message: `${row.title} · gravité ${row.severity}`, type: "critical", entityType: "hse", entityId: row.id });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateHseStatus") {
@@ -251,6 +306,7 @@ export async function POST(request: Request) {
     const clientId = Number(payload.clientId); const title = clean(payload.title, 220);
     if (!clientId || !title) return error("Client et objet obligatoires");
     const [row] = await db.insert(serviceTickets).values({ clientId, title, description: clean(payload.description, 1500), priority: clean(payload.priority, 20) || "normal", assignedTo: clean(payload.assignedTo, 140) }).returning();
+    if (["high", "critical"].includes(row.priority)) await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: "Ticket SAV prioritaire", message: row.title, type: "warning", entityType: "ticket", entityId: row.id });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateTicketStatus") {

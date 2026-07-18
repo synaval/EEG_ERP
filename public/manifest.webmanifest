@@ -1,0 +1,13 @@
+{
+  "name": "EEG Operations",
+  "short_name": "EEG ERP",
+  "description": "Plateforme métier intégrée d'Exploit Engineering Group",
+  "start_url": "/erp",
+  "display": "standalone",
+  "background_color": "#10263d",
+  "theme_color": "#10263d",
+  "lang": "fr",
+  "icons": [
+    { "src": "/assets/exploit-logo-transparent.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

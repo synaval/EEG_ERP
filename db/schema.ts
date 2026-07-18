@@ -265,3 +265,102 @@ export const workOrders = sqliteTable("work_orders", {
   plannedEnd: text("planned_end").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const attachments = sqliteTable("attachments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  entityType: text("entity_type").notNull(),
+  entityId: integer("entity_id").notNull(),
+  filename: text("filename").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull().default("application/octet-stream"),
+  size: integer("size").notNull().default(0),
+  uploadedBy: text("uploaded_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const signatures = sqliteTable("signatures", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  entityType: text("entity_type").notNull(),
+  entityId: integer("entity_id").notNull(),
+  signerName: text("signer_name").notNull(),
+  signerRole: text("signer_role").notNull().default("client"),
+  objectKey: text("object_key").notNull().unique(),
+  latitude: text("latitude").notNull().default(""),
+  longitude: text("longitude").notNull().default(""),
+  signedAt: text("signed_at").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const locationEvents = sqliteTable("location_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  interventionId: integer("intervention_id").notNull().references(() => interventions.id),
+  employeeId: integer("employee_id").references(() => employees.id),
+  eventType: text("event_type").notNull().default("arrival"),
+  latitude: text("latitude").notNull(),
+  longitude: text("longitude").notNull(),
+  accuracy: integer("accuracy").notNull().default(0),
+  note: text("note").notNull().default(""),
+  capturedAt: text("captured_at").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const notifications = sqliteTable("notifications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userEmail: text("user_email").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  type: text("type").notNull().default("info"),
+  entityType: text("entity_type").notNull().default(""),
+  entityId: integer("entity_id"),
+  isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const ledgerAccounts = sqliteTable("ledger_accounts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  accountType: text("account_type").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const journalEntries = sqliteTable("journal_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  number: text("number").notNull().unique(),
+  entryDate: text("entry_date").notNull(),
+  label: text("label").notNull(),
+  reference: text("reference").notNull().default(""),
+  status: text("status").notNull().default("draft"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const journalLines = sqliteTable("journal_lines", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  entryId: integer("entry_id").notNull().references(() => journalEntries.id),
+  accountId: integer("account_id").notNull().references(() => ledgerAccounts.id),
+  projectId: integer("project_id").references(() => projects.id),
+  clientId: integer("client_id").references(() => clients.id),
+  supplierId: integer("supplier_id").references(() => suppliers.id),
+  debitXof: integer("debit_xof").notNull().default(0),
+  creditXof: integer("credit_xof").notNull().default(0),
+  memo: text("memo").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const aiConversations = sqliteTable("ai_conversations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userEmail: text("user_email").notNull(),
+  title: text("title").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const aiMessages = sqliteTable("ai_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  conversationId: integer("conversation_id").notNull().references(() => aiConversations.id),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  model: text("model").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
