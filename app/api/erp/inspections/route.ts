@@ -9,7 +9,8 @@ import {
   interventions,
   maintenanceAssets,
 } from "../../../../db/schema";
-import { getCrmUser } from "../../../crm/auth";
+import { canAccessEntity } from "../../../../lib/entity-access";
+import { getErpSession } from "../../../crm/auth";
 
 const error = (message: string, status = 400) =>
   Response.json({ error }, { status });
@@ -215,11 +216,14 @@ const addMonths = (iso: string, months: number) => {
 };
 
 export async function GET(request: Request) {
-  if (!(await getCrmUser())) return error("Accès refusé", 403);
+  const session = await getErpSession();
+  if (!session) return error("Accès refusé", 403);
   const interventionId = Number(
     new URL(request.url).searchParams.get("interventionId"),
   );
   if (!interventionId) return error("Intervention invalide");
+  if (!(await canAccessEntity(session, "intervention", interventionId, "interventions.read")))
+    return error("Intervention hors de votre périmètre", 403);
   await seedTemplates();
   const db = getDb();
   const [intervention] = await db
@@ -271,8 +275,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await getCrmUser();
-  if (!user) return error("Accès refusé", 403);
+  const session = await getErpSession();
+  const user = session?.user;
+  if (!session || !user) return error("Accès refusé", 403);
   const body = (await request.json()) as Record<string, unknown>;
   const action = clean(body.action, 60);
   const db = getDb();
@@ -285,6 +290,8 @@ export async function POST(request: Request) {
       return error(
         "Intervention, équipement, modèle et contrôleur sont obligatoires",
       );
+    if (!(await canAccessEntity(session, "intervention", interventionId, "interventions.execute")))
+      return error("Exécution de la checklist non autorisée", 403);
     const [[intervention], [asset], [template]] = await Promise.all([
       db
         .select()
@@ -352,6 +359,8 @@ export async function POST(request: Request) {
       .where(eq(inspectionRuns.id, runId))
       .limit(1);
     if (!run) return error("Checklist introuvable", 404);
+    if (!(await canAccessEntity(session, "intervention", run.interventionId, "interventions.execute")))
+      return error("Clôture de la checklist non autorisée", 403);
     if (run.status !== "in_progress")
       return error("Cette checklist est verrouillée", 409);
     const items = await db

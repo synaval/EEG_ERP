@@ -1,13 +1,16 @@
 import { buildMacaron } from "../../../../../../lib/vgp-report";
-import { getCrmUser } from "../../../../../crm/auth";
+import { canAccessEntity } from "../../../../../../lib/entity-access";
+import { getErpSession } from "../../../../../crm/auth";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await getCrmUser()))
-    return Response.json({ error: "Accès refusé" }, { status: 403 });
+  const session = await getErpSession();
+  if (!session) return Response.json({ error: "Accès refusé" }, { status: 403 });
   const { id } = await params;
+  if (!(await canAccessEntity(session, "asset", Number(id), "maintenance.read")))
+    return Response.json({ error: "Équipement hors de votre périmètre" }, { status: 403 });
   const result = await buildMacaron(Number(id), new URL(request.url).origin);
   if (!result)
     return Response.json(

@@ -10,7 +10,7 @@ import {
   projects,
   qualityRecords,
 } from "../../../../db/schema";
-import { getCrmUser } from "../../../crm/auth";
+import { getErpSession } from "../../../crm/auth";
 
 type ExportRow = Record<string, unknown>;
 
@@ -36,8 +36,9 @@ function toCsv(rows: ExportRow[]) {
 }
 
 export async function GET(request: Request) {
-  const user = await getCrmUser();
-  if (!user) return Response.json({ error: "Accès refusé" }, { status: 403 });
+  const session = await getErpSession();
+  const user = session?.user;
+  if (!session || !user || !session.isSuperAdmin) return Response.json({ error: "Export global réservé aux administrateurs EEG" }, { status: 403 });
 
   const url = new URL(request.url);
   const resource = url.searchParams.get("resource") || "";

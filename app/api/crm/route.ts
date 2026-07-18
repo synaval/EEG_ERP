@@ -1,13 +1,14 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "../../../db";
 import { clients, deals, documents, hseEvents, interventions, inventoryItems, maintenanceAssets, payments, projects, quoteRequests, serviceTickets } from "../../../db/schema";
-import { getCrmUser } from "../../crm/auth";
+import { getErpSession } from "../../crm/auth";
 
 const jsonError = (message: string, status = 400) => Response.json({ error: message }, { status });
 const money = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
 
 export async function GET() {
-  if (!(await getCrmUser())) return jsonError("Accès refusé", 403);
+  const session = await getErpSession();
+  if (!session?.isSuperAdmin) return jsonError("Accès refusé", 403);
   const db = getDb();
   const [clientRows, dealRows, documentRows, paymentRows, quoteRequestRows, projectRows, interventionRows, assetRows, inventoryRows, ticketRows, hseRows] = await Promise.all([
     db.select().from(clients).orderBy(desc(clients.id)),
@@ -26,7 +27,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getCrmUser())) return jsonError("Accès refusé", 403);
+  const session = await getErpSession();
+  if (!session?.isSuperAdmin) return jsonError("Accès refusé", 403);
   const payload = await request.json() as Record<string, unknown>;
   const action = String(payload.action || "");
   const db = getDb();

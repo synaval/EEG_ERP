@@ -11,7 +11,8 @@ import {
   signatures,
 } from "../../../../../../db/schema";
 import { getBucket } from "../../../../../../lib/storage";
-import { getCrmUser } from "../../../../../crm/auth";
+import { canAccessEntity } from "../../../../../../lib/entity-access";
+import { getErpSession } from "../../../../../crm/auth";
 
 const text = (value: unknown) =>
   String(value || "—")
@@ -34,10 +35,12 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await getCrmUser()))
-    return Response.json({ error: "Accès refusé" }, { status: 403 });
+  const session = await getErpSession();
+  if (!session) return Response.json({ error: "Accès refusé" }, { status: 403 });
   const { id } = await params;
   const interventionId = Number(id);
+  if (!(await canAccessEntity(session, "intervention", interventionId, "interventions.read")))
+    return Response.json({ error: "Rapport hors de votre périmètre" }, { status: 403 });
   const db = getDb();
   const [intervention] = await db
     .select()

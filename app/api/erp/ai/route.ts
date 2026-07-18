@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "../../../../db";
-import { aiConversations, aiMessages, deals, documents, expenseEntries, hseEvents, interventions, inventoryItems, payments, projects, serviceTickets } from "../../../../db/schema";
-import { getCrmUser } from "../../../crm/auth";
+import { aiConversations, aiMessages, clients, deals, documents, expenseEntries, hseEvents, interventions, inventoryItems, payments, projects, serviceTickets } from "../../../../db/schema";
+import { getErpSession } from "../../../crm/auth";
 
 type OpenAIResponse = { output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; error?: { message?: string } };
 
@@ -10,8 +10,9 @@ const runtime = () => env as unknown as Record<string, string | undefined>;
 const outputText = (response: OpenAIResponse) => response.output?.flatMap(item => item.content || []).find(item => item.type === "output_text")?.text?.trim() || "";
 
 export async function GET(request: Request) {
-  const user = await getCrmUser();
-  if (!user) return Response.json({ error: "Accès refusé" }, { status: 403 });
+  const session = await getErpSession();
+  const user = session?.user;
+  if (!session || !user) return Response.json({ error: "Accès refusé" }, { status: 403 });
   const conversationId = Number(new URL(request.url).searchParams.get("conversationId"));
   const db = getDb();
   const conversations = await db.select().from(aiConversations).where(eq(aiConversations.userEmail, user.email.toLowerCase())).orderBy(desc(aiConversations.id)).limit(20);
@@ -20,8 +21,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await getCrmUser();
-  if (!user) return Response.json({ error: "Accès refusé" }, { status: 403 });
+  const session = await getErpSession();
+  const user = session?.user;
+  if (!session || !user) return Response.json({ error: "Accès refusé" }, { status: 403 });
   const body = await request.json() as { message?: string; conversationId?: number };
   const message = String(body.message || "").trim().slice(0, 4000);
   if (!message) return Response.json({ error: "Votre question est vide" }, { status: 400 });
@@ -37,9 +39,25 @@ export async function POST(request: Request) {
     const [conversation] = await db.insert(aiConversations).values({ userEmail: user.email.toLowerCase(), title: message.slice(0, 80) }).returning();
     conversationId = conversation.id;
   }
-  const [projectRows, interventionRows, dealRows, docRows, paymentRows, expenseRows, stockRows, hseRows, ticketRows] = await Promise.all([
-    db.select().from(projects), db.select().from(interventions), db.select().from(deals), db.select().from(documents), db.select().from(payments), db.select().from(expenseEntries), db.select().from(inventoryItems), db.select().from(hseEvents), db.select().from(serviceTickets),
+  let [projectRows, interventionRows, dealRows, docRows, paymentRows, expenseRows, stockRows, hseRows, ticketRows, clientRows] = await Promise.all([
+    db.select().from(projects), db.select().from(interventions), db.select().from(deals), db.select().from(documents), db.select().from(payments), db.select().from(expenseEntries), db.select().from(inventoryItems), db.select().from(hseEvents), db.select().from(serviceTickets), db.select().from(clients),
   ]);
+  if (!session.isSuperAdmin) {
+    const companyIds = new Set(session.memberships.map((entry) => entry.companyId));
+    clientRows = clientRows.filter((row) => row.companyId && companyIds.has(row.companyId));
+    const clientIds = new Set(clientRows.map((row) => row.id));
+    projectRows = projectRows.filter((row) => row.companyId && companyIds.has(row.companyId));
+    const projectIds = new Set(projectRows.map((row) => row.id));
+    interventionRows = interventionRows.filter((row) => row.companyId && companyIds.has(row.companyId));
+    dealRows = dealRows.filter((row) => clientIds.has(row.clientId));
+    docRows = docRows.filter((row) => (row.companyId && companyIds.has(row.companyId)) || clientIds.has(row.clientId));
+    const documentIds = new Set(docRows.map((row) => row.id));
+    paymentRows = paymentRows.filter((row) => documentIds.has(row.documentId));
+    expenseRows = expenseRows.filter((row) => row.projectId && projectIds.has(row.projectId));
+    hseRows = hseRows.filter((row) => row.projectId && projectIds.has(row.projectId));
+    ticketRows = ticketRows.filter((row) => clientIds.has(row.clientId));
+    stockRows = [];
+  }
   const context = {
     projects: { total: projectRows.length, active: projectRows.filter(row => row.status !== "completed").length, late: projectRows.filter(row => row.deadline && row.deadline < new Date().toISOString().slice(0, 10) && row.status !== "completed").length },
     interventions: { open: interventionRows.filter(row => !["completed", "cancelled"].includes(row.status)).length, critical: interventionRows.filter(row => row.priority === "critical").length },

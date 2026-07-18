@@ -38,7 +38,7 @@ import {
   timeEntries,
   workOrders,
 } from "../../../db/schema";
-import { getCrmUser } from "../../crm/auth";
+import { getErpSession } from "../../crm/auth";
 
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
@@ -150,8 +150,79 @@ async function collectSyncRows(
   throw new Error("Groupe de ressources non pris en charge");
 }
 
+async function mutationCompanyId(
+  db: ReturnType<typeof getDb>,
+  action: string,
+  payload: Record<string, unknown>,
+): Promise<number | null> {
+  const explicit = Number(payload.companyId);
+  if (explicit) return explicit;
+  const pickClient = async (id: number) => {
+    const [row] = id ? await db.select({ companyId: clients.companyId }).from(clients).where(eq(clients.id, id)).limit(1) : [];
+    return row?.companyId ?? null;
+  };
+  const pickProject = async (id: number) => {
+    const [row] = id ? await db.select({ companyId: projects.companyId }).from(projects).where(eq(projects.id, id)).limit(1) : [];
+    return row?.companyId ?? null;
+  };
+  const pickIntervention = async (id: number) => {
+    const [row] = id ? await db.select({ companyId: interventions.companyId }).from(interventions).where(eq(interventions.id, id)).limit(1) : [];
+    return row?.companyId ?? null;
+  };
+  if (Number(payload.clientId)) return pickClient(Number(payload.clientId));
+  if (Number(payload.interventionId)) return pickIntervention(Number(payload.interventionId));
+  if (Number(payload.projectId)) return pickProject(Number(payload.projectId));
+  if (Number(payload.documentId)) {
+    const [row] = await db.select({ companyId: documents.companyId, clientId: documents.clientId }).from(documents).where(eq(documents.id, Number(payload.documentId))).limit(1);
+    return row?.companyId ?? (row?.clientId ? pickClient(row.clientId) : null);
+  }
+  const id = Number(payload.id);
+  if (!id) return null;
+  if (action.includes("Company")) return id;
+  if (action.includes("Deal")) {
+    const [row] = await db.select({ clientId: deals.clientId }).from(deals).where(eq(deals.id, id)).limit(1);
+    return row ? pickClient(row.clientId) : null;
+  }
+  if (action.includes("SalesOrder")) {
+    const [row] = await db.select({ clientId: salesOrders.clientId }).from(salesOrders).where(eq(salesOrders.id, id)).limit(1);
+    return row ? pickClient(row.clientId) : null;
+  }
+  if (action.includes("Document")) {
+    const [row] = await db.select({ companyId: documents.companyId, clientId: documents.clientId }).from(documents).where(eq(documents.id, id)).limit(1);
+    return row?.companyId ?? (row?.clientId ? pickClient(row.clientId) : null);
+  }
+  if (action.includes("Project")) return pickProject(id);
+  if (action.includes("Task")) {
+    const [row] = await db.select({ projectId: projectTasks.projectId }).from(projectTasks).where(eq(projectTasks.id, id)).limit(1);
+    return row ? pickProject(row.projectId) : null;
+  }
+  if (action.includes("Intervention")) return pickIntervention(id);
+  if (action.includes("Asset")) {
+    const [row] = await db.select({ clientId: maintenanceAssets.clientId }).from(maintenanceAssets).where(eq(maintenanceAssets.id, id)).limit(1);
+    return row ? pickClient(row.clientId) : null;
+  }
+  if (action.includes("Ticket")) {
+    const [row] = await db.select({ clientId: serviceTickets.clientId }).from(serviceTickets).where(eq(serviceTickets.id, id)).limit(1);
+    return row ? pickClient(row.clientId) : null;
+  }
+  if (action.includes("WorkOrder")) {
+    const [row] = await db.select({ projectId: workOrders.projectId }).from(workOrders).where(eq(workOrders.id, id)).limit(1);
+    return row?.projectId ? pickProject(row.projectId) : null;
+  }
+  if (action.includes("Quality")) {
+    const [row] = await db.select({ projectId: qualityRecords.projectId }).from(qualityRecords).where(eq(qualityRecords.id, id)).limit(1);
+    return row?.projectId ? pickProject(row.projectId) : null;
+  }
+  if (action.includes("Hse")) {
+    const [row] = await db.select({ projectId: hseEvents.projectId }).from(hseEvents).where(eq(hseEvents.id, id)).limit(1);
+    return row?.projectId ? pickProject(row.projectId) : null;
+  }
+  return null;
+}
+
 export async function GET() {
-  if (!(await getCrmUser())) return error("Accès refusé", 403);
+  const session = await getErpSession();
+  if (!session) return error("Accès refusé", 403);
   const db = getDb();
   const existingAccounts = await db
     .select({ id: ledgerAccounts.id })
@@ -279,7 +350,7 @@ export async function GET() {
     db.select().from(documentLines).orderBy(documentLines.sortOrder),
     db.select().from(quoteDecisions).orderBy(desc(quoteDecisions.id)),
   ]);
-  return Response.json({
+  const store = {
     companies: companyRows,
     clients: clientRows,
     clientSites: siteRows,
@@ -313,15 +384,101 @@ export async function GET() {
     exportJobs: exportJobRows,
     documentLines: documentLineRows,
     quoteDecisions: quoteDecisionRows,
+    access: {
+      isSuperAdmin: session.isSuperAdmin,
+      memberships: session.memberships,
+    },
+  };
+  if (session.isSuperAdmin) return Response.json(store);
+  const allowedCompanies = new Set(session.memberships.map((entry) => entry.companyId));
+  const scopedCompanies = companyRows.filter((row) => allowedCompanies.has(row.id));
+  const scopedClients = clientRows.filter((row) => row.companyId && allowedCompanies.has(row.companyId));
+  const clientIds = new Set(scopedClients.map((row) => row.id));
+  const scopedSites = siteRows.filter((row) => allowedCompanies.has(row.companyId));
+  const scopedDeals = dealRows.filter((row) => clientIds.has(row.clientId));
+  const scopedDocuments = documentRows.filter((row) =>
+    (row.companyId && allowedCompanies.has(row.companyId)) || clientIds.has(row.clientId),
+  );
+  const documentIds = new Set(scopedDocuments.map((row) => row.id));
+  const scopedProjects = projectRows.filter((row) => row.companyId && allowedCompanies.has(row.companyId));
+  const projectIds = new Set(scopedProjects.map((row) => row.id));
+  const scopedInterventions = interventionRows.filter((row) => row.companyId && allowedCompanies.has(row.companyId));
+  const interventionIds = new Set(scopedInterventions.map((row) => row.id));
+  const scopedAssets = assetRows.filter((row) => clientIds.has(row.clientId));
+  const has = (permission: string) => session.memberships.some((entry) => entry.permissions.includes(permission));
+  return Response.json({
+    ...store,
+    companies: scopedCompanies,
+    clients: has("crm.read") ? scopedClients : [],
+    clientSites: has("company.organization.read") ? scopedSites : [],
+    deals: has("crm.read") ? scopedDeals : [],
+    documents: has("sales.read") ? scopedDocuments : [],
+    payments: has("finance.read") ? paymentRows.filter((row) => documentIds.has(row.documentId)) : [],
+    quoteRequests: [],
+    projects: has("projects.read") ? scopedProjects : [],
+    tasks: has("projects.read") ? taskRows.filter((row) => projectIds.has(row.projectId)) : [],
+    interventions: has("interventions.read") ? scopedInterventions : [],
+    assets: has("maintenance.read") ? scopedAssets : [],
+    inventory: [],
+    tickets: has("crm.read") ? ticketRows.filter((row) => clientIds.has(row.clientId)) : [],
+    hseEvents: has("hse.read") ? hseRows.filter((row) => !row.projectId || projectIds.has(row.projectId)) : [],
+    suppliers: [],
+    salesOrders: has("sales.read") ? saleRows.filter((row) => clientIds.has(row.clientId)) : [],
+    purchaseOrders: [],
+    employees: [],
+    leaveRequests: [],
+    timeEntries: has("interventions.read") ? timeRows.filter((row) =>
+      (row.projectId && projectIds.has(row.projectId)) ||
+      (row.interventionId && interventionIds.has(row.interventionId)),
+    ) : [],
+    qualityRecords: has("hse.read") ? qualityRows.filter((row) => !row.projectId || projectIds.has(row.projectId)) : [],
+    fleetVehicles: [],
+    expenses: has("finance.read") ? expenseRows.filter((row) => row.projectId && projectIds.has(row.projectId)) : [],
+    workOrders: has("projects.read") ? workOrderRows.filter((row) => row.projectId && projectIds.has(row.projectId)) : [],
+    ledgerAccounts: has("finance.read") ? accountRows : [],
+    journalEntries: [],
+    journalLines: [],
+    interventionDocuments: interventionDocumentRows.filter((row) => interventionIds.has(row.interventionId) && documentIds.has(row.documentId)),
+    syncConnectors: [],
+    syncRuns: [],
+    exportJobs: [],
+    documentLines: documentLineRows.filter((row) => documentIds.has(row.documentId)),
+    quoteDecisions: quoteDecisionRows.filter((row) => documentIds.has(row.documentId)),
   });
 }
 
 export async function POST(request: Request) {
-  const user = await getCrmUser();
-  if (!user) return error("Accès refusé", 403);
+  const session = await getErpSession();
+  const user = session?.user;
+  if (!session || !user) return error("Accès refusé", 403);
   const payload = (await request.json()) as Record<string, unknown>;
   const action = clean(payload.action, 80);
   const db = getDb();
+
+  if (!session.isSuperAdmin) {
+    const granted = new Set(session.memberships.flatMap((entry) => entry.permissions));
+    const required = action.startsWith("createClient") || action.includes("Deal")
+      ? "crm.write"
+      : action.includes("Document") || action.includes("SalesOrder")
+        ? "sales.write"
+        : action.includes("Project") || action.includes("Task") || action.includes("WorkOrder")
+          ? "projects.write"
+          : action.includes("Intervention")
+            ? action.includes("Report") ? "interventions.execute" : "interventions.write"
+            : action.includes("Asset")
+              ? "maintenance.write"
+              : action.includes("Quality") || action.includes("Hse")
+                ? "hse.write"
+                : action.includes("Journal") || action.includes("Expense") || action.includes("Payment")
+                  ? "finance.write"
+                  : "platform.admin";
+    if (!granted.has(required)) return error("Cette action n’est pas autorisée par votre rôle", 403);
+    const requestedCompanyId = await mutationCompanyId(db, action, payload);
+    if (!requestedCompanyId)
+      return error("Cette opération globale est réservée aux administrateurs EEG", 403);
+    if (!session.memberships.some((entry) => entry.companyId === requestedCompanyId))
+      return error("Entreprise hors de votre périmètre", 403);
+  }
 
   if (action === "toggleSyncConnector") {
     const id = Number(payload.id);

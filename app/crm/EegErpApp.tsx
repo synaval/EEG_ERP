@@ -16,6 +16,7 @@ import {
   queueOperation,
   queuedOperations,
 } from "../../lib/offline";
+import CompanyAdminPanel from "./CompanyAdminPanel";
 
 type Client = {
   id: number;
@@ -685,6 +686,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
           store={store}
           close={() => setCompanyRecord(null)}
           post={post}
+          refresh={load}
           quote={(clientId) => {
             setQuoteClientId(clientId);
             setCompanyRecord(null);
@@ -2924,12 +2926,14 @@ function CompanyDossier({
   close,
   post,
   quote,
+  refresh,
 }: {
   company: Row;
   store: Store;
   close: () => void;
   post: Post;
   quote: (clientId: number) => void;
+  refresh: () => Promise<void>;
 }) {
   const contacts = store.clients.filter((row) => row.companyId === company.id);
   const sites = store.clientSites.filter((row) => row.companyId === company.id);
@@ -3020,7 +3024,11 @@ function CompanyDossier({
             />
           </div>
         </div>
-        <div className="dossier-sections">
+        <CompanyAdminPanel
+          companyId={company.id}
+          refresh={refresh}
+          overview={
+            <div className="dossier-sections">
           <section>
             <h3>Contacts</h3>
             {contacts.length ? (
@@ -3147,7 +3155,9 @@ function CompanyDossier({
               <p>Aucun document commercial rattaché.</p>
             )}
           </section>
-        </div>
+            </div>
+          }
+        />
       </section>
     </div>
   );

@@ -1194,10 +1194,92 @@
   outline-offset: 2px;
 }
 
+/* Administration multi-entreprise */
+.company-admin { background: #eef2f5; border-top: 1px solid #d8e0e6; }
+.company-admin-loading { margin: 20px; padding: 22px; background: #fff; border: 1px solid #dce3e8; color: #60717e; }
+.company-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 20px; background: #fff; border-bottom: 1px solid #d8e0e6; position: sticky; top: 0; z-index: 4; }
+.company-tabs button { flex: 0 0 auto; border: 0; border-bottom: 3px solid transparent; background: none; padding: 17px 13px 14px; color: #5b6872; font-size: 10px; font-weight: 800; cursor: pointer; }
+.company-tabs button.active { border-bottom-color: var(--eeg-red); color: var(--eeg-red); }
+.company-notice,.company-admin-error { margin: 16px 20px 0; padding: 12px 14px; border-left: 4px solid #308158; background: #eaf7f0; color: #246647; font-size: 10px; font-weight: 700; }
+.company-admin-error { border-color: #b92b3c; background: #fff0f1; color: #982235; }
+.company-admin-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; padding: 20px; }
+.identity-grid { grid-template-columns: 310px minmax(0,1fr); align-items: start; }
+.company-admin-card { min-width: 0; border: 1px solid #d8e0e6; border-radius: 3px; background: #fff; padding: 20px; box-shadow: 0 5px 18px #1d33470b; }
+.card-title { display: flex; justify-content: space-between; gap: 15px; align-items: flex-start; padding-bottom: 15px; border-bottom: 1px solid #e6ebef; }
+.card-title small { color: var(--eeg-red); font-size: 7px; font-weight: 900; letter-spacing: .13em; }
+.card-title h3 { margin: 5px 0 0; color: #27333d; font: 600 18px Georgia,serif; }
+.card-title > span { padding: 5px 8px; border-radius: 20px; background: #edf2f5; color: #61717e; font-size: 7px; font-weight: 800; }
+.company-logo-preview { display: grid; place-items: center; min-height: 190px; margin: 18px 0; border: 1px dashed #c9d4dc; background: linear-gradient(45deg,#f7f9fa 25%,transparent 25%,transparent 75%,#f7f9fa 75%),linear-gradient(45deg,#f7f9fa 25%,#fff 25%,#fff 75%,#f7f9fa 75%); background-size: 20px 20px; background-position: 0 0,10px 10px; }
+.company-logo-preview img { max-width: 230px; max-height: 150px; object-fit: contain; }
+.company-logo-preview > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.company-logo-preview b { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: #2d2f32; color: #fff; font-size: 22px; }
+.company-logo-preview span,.company-logo-card p { color: #71808b; font-size: 8px; line-height: 1.55; }
+.compact-upload { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.compact-upload input { min-width: 0; flex: 1; padding: 9px; border: 1px solid #d2dbe1; font-size: 8px; }
+.compact-upload button,.mini-form button,.company-primary { border: 0; border-radius: 2px; background: var(--eeg-red); color: #fff; padding: 11px 15px; font-size: 8px; font-weight: 900; cursor: pointer; }
+.company-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding-top: 17px; }
+.company-form label { display: flex; flex-direction: column; gap: 5px; }
+.company-form label.wide { grid-column: 1/-1; }
+.company-form label span { color: #4a5964; font-size: 8px; font-weight: 800; }
+.company-form input,.company-form textarea,.mini-form input,.mini-form select,.mini-form textarea,.member-list select { width: 100%; border: 1px solid #cfd9df; background: #fff; padding: 10px 11px; color: #263845; font: inherit; font-size: 9px; box-sizing: border-box; }
+.company-form textarea,.mini-form textarea { resize: vertical; min-height: 68px; }
+.company-form .company-primary { grid-column: 1/-1; justify-self: end; min-width: 210px; }
+.admin-list,.audit-list,.member-list { display: flex; flex-direction: column; margin-top: 12px; }
+.admin-list > div,.admin-list > a,.audit-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #edf0f2; padding: 12px 4px; color: inherit; text-decoration: none; }
+.admin-list > div > div,.admin-list > a > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.admin-list b,.audit-list b,.member-list b { color: #273a48; font-size: 9px; }
+.admin-list small,.audit-list small,.member-list small,.admin-list span,.audit-list span { color: #75838d; font-size: 7px; }
+.admin-state { padding: 4px 7px; border-radius: 10px; background: #e9f5ee; color: #28734d!important; font-weight: 800; }
+.admin-state.inactive,.admin-state.revoked { background: #f4e9eb; color: #983043!important; }
+.admin-empty { margin: 14px 0; color: #89949d; font-size: 8px; font-style: italic; }
+.mini-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 18px; padding: 15px; background: #f4f7f9; border-top: 3px solid #46515a; }
+.mini-form h4 { grid-column: 1/-1; margin: 0 0 4px; color: #33414b; font-size: 10px; }
+.mini-form textarea,.mini-form button { grid-column: 1/-1; }
+.process-layout { padding: 20px; }
+.process-map { display: grid; gap: 12px; }
+.process-map > section { display: grid; grid-template-columns: 130px 1fr; gap: 15px; align-items: start; padding: 14px; border: 1px solid #d7e0e6; background: #fff; }
+.process-map > section > h3 { margin: 8px 0; color: #35434e; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.process-map > section > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.process-map article { display: flex; min-height: 105px; flex-direction: column; gap: 5px; padding: 13px; border-top: 4px solid var(--eeg-steel); background: #f4f7f9; }
+.process-map section:first-child article { border-top-color: var(--eeg-red); }
+.process-map section:last-child article { border-top-color: #5a5655; }
+.process-map article small,.process-map article span,.process-map article p { margin: 0; color: #6e7d88; font-size: 7px; line-height: 1.45; }
+.process-map article b { color: #253a4a; font-size: 10px; }
+.access-layout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); gap: 16px; padding: 20px; align-items: start; }
+.member-list > div { display: grid; grid-template-columns: 34px minmax(0,1fr) 145px 100px; gap: 9px; align-items: center; border-bottom: 1px solid #e8edf0; padding: 11px 0; }
+.member-list > div > div:nth-child(2) { display: flex; flex-direction: column; gap: 4px; }
+.member-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #33383c; color: #fff; font-size: 8px; font-weight: 900; }
+.invite-form { margin-bottom: 10px; }
+.invitation-link { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid #f1c9cf; background: #fff6f7; }
+.invitation-link b,.invitation-link code { grid-column: 1/-1; font-size: 8px; }
+.invitation-link code { overflow-wrap: anywhere; color: #613640; }
+.invitation-link button,.invitation-link a { border: 0; background: none; color: var(--eeg-red); font-size: 8px; font-weight: 900; cursor: pointer; text-decoration: none; }
+.role-cards { display: grid; gap: 8px; margin-top: 12px; }
+.role-cards > div { display: grid; gap: 4px; padding: 11px; border-left: 3px solid #4d5962; background: #f4f7f9; }
+.role-cards b { font-size: 9px; color: #263946; }
+.role-cards small,.role-cards span { color: #73818b; font-size: 7px; line-height: 1.45; }
+.role-builder { margin-top: 18px; }
+.role-builder h4 { color: #34434e; font-size: 11px; }
+.role-builder fieldset { display: grid; gap: 6px; margin: 10px 0; border: 1px solid #d9e1e6; padding: 10px; }
+.role-builder legend { padding: 0 6px; color: var(--eeg-red); font-size: 8px; font-weight: 900; }
+.role-builder fieldset label { display: flex; gap: 8px; align-items: flex-start; }
+.role-builder fieldset label span { display: flex; flex-direction: column; gap: 2px; }
+.role-builder fieldset b { color: #34444f; font-size: 8px; }
+.role-builder fieldset small { color: #8a969e; font-size: 6px; }
+.audit-list > div { display: grid; grid-template-columns: 1fr auto; }
+.audit-list > div small { grid-column: 1/-1; }
+
 @media (max-width: 900px) {
   .erp-shell { grid-template-columns: 1fr; }
   .erp-side { border-right: 0; border-bottom: 4px solid var(--eeg-red); }
   .erp-side .erp-brand { width: min(250px, 78vw); min-height: 78px; margin-bottom: 12px; }
   .erp-side nav { overflow-x: auto; overflow-y: hidden; padding-right: 0; }
   .erp-header > div:first-child { padding-left: 12px; }
+  .company-admin-grid,.identity-grid,.access-layout { grid-template-columns: 1fr; }
+  .process-map > section { grid-template-columns: 1fr; }
+  .process-map > section > div { grid-template-columns: 1fr; }
+  .member-list > div { grid-template-columns: 34px 1fr; }
+  .member-list select { grid-column: span 1; }
+  .company-form { grid-template-columns: 1fr; }
+  .company-form label.wide,.company-form .company-primary { grid-column: auto; }
 }
