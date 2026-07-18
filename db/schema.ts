@@ -411,3 +411,47 @@ export const aiMessages = sqliteTable("ai_messages", {
   model: text("model").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const syncConnectors = sqliteTable("sync_connectors", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  resourceGroup: text("resource_group").notNull(),
+  description: text("description").notNull().default(""),
+  schedule: text("schedule").notNull().default("manual"),
+  status: text("status").notNull().default("ready"),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  incremental: integer("incremental", { mode: "boolean" }).notNull().default(true),
+  lastCursor: text("last_cursor").notNull().default("{}"),
+  lastStartedAt: text("last_started_at").notNull().default(""),
+  lastCompletedAt: text("last_completed_at").notNull().default(""),
+  lastError: text("last_error").notNull().default(""),
+  recordsProcessed: integer("records_processed").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const syncRuns = sqliteTable("sync_runs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  connectorId: integer("connector_id").notNull().references(() => syncConnectors.id),
+  mode: text("mode").notNull().default("incremental"),
+  status: text("status").notNull().default("running"),
+  startedAt: text("started_at").notNull(),
+  completedAt: text("completed_at").notNull().default(""),
+  recordsRead: integer("records_read").notNull().default(0),
+  recordsWritten: integer("records_written").notNull().default(0),
+  cursor: text("cursor").notNull().default("{}"),
+  message: text("message").notNull().default(""),
+  triggeredBy: text("triggered_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const exportJobs = sqliteTable("export_jobs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  resource: text("resource").notNull(),
+  format: text("format").notNull().default("csv"),
+  status: text("status").notNull().default("completed"),
+  recordCount: integer("record_count").notNull().default(0),
+  filename: text("filename").notNull(),
+  requestedBy: text("requested_by").notNull(),
+  completedAt: text("completed_at").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});

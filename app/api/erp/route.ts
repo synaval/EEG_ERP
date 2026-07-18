@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, gt } from "drizzle-orm";
 import { getDb } from "../../../db";
 import {
   clientSites,
@@ -8,6 +8,7 @@ import {
   documents,
   employees,
   expenseEntries,
+  exportJobs,
   fleetVehicles,
   hseEvents,
   interventions,
@@ -28,6 +29,8 @@ import {
   salesOrders,
   serviceTickets,
   suppliers,
+  syncConnectors,
+  syncRuns,
   timeEntries,
   workOrders,
 } from "../../../db/schema";
@@ -39,6 +42,59 @@ const integer = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
 const bounded = (value: unknown, max = 100) => Math.min(max, integer(value));
 const ref = (prefix: string) => `${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`;
 const allowed = (value: unknown, values: string[], fallback: string) => values.includes(String(value)) ? String(value) : fallback;
+type Cursor = Record<string, number>;
+
+function parseCursor(value: string): Cursor {
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(parsed).map(([key, entry]) => [key, Math.max(0, Number(entry) || 0)]));
+  } catch {
+    return {};
+  }
+}
+
+function advanceCursor(cursor: Cursor, key: string, rows: { id: number }[]) {
+  return Math.max(cursor[key] || 0, ...rows.map((row) => row.id), 0);
+}
+
+async function collectSyncRows(db: ReturnType<typeof getDb>, group: string, cursor: Cursor) {
+  if (group === "crm") {
+    const [companyRows, clientRows, siteRows] = await Promise.all([
+      db.select({ id: companies.id }).from(companies).where(gt(companies.id, cursor.companies || 0)),
+      db.select({ id: clients.id }).from(clients).where(gt(clients.id, cursor.clients || 0)),
+      db.select({ id: clientSites.id }).from(clientSites).where(gt(clientSites.id, cursor.clientSites || 0)),
+    ]);
+    return {
+      count: companyRows.length + clientRows.length + siteRows.length,
+      cursor: { companies: advanceCursor(cursor, "companies", companyRows), clients: advanceCursor(cursor, "clients", clientRows), clientSites: advanceCursor(cursor, "clientSites", siteRows) },
+      message: `${companyRows.length} comptes · ${clientRows.length} contacts · ${siteRows.length} sites`,
+    };
+  }
+  if (group === "operations") {
+    const [projectRows, interventionRows, assetRows] = await Promise.all([
+      db.select({ id: projects.id }).from(projects).where(gt(projects.id, cursor.projects || 0)),
+      db.select({ id: interventions.id }).from(interventions).where(gt(interventions.id, cursor.interventions || 0)),
+      db.select({ id: maintenanceAssets.id }).from(maintenanceAssets).where(gt(maintenanceAssets.id, cursor.assets || 0)),
+    ]);
+    return {
+      count: projectRows.length + interventionRows.length + assetRows.length,
+      cursor: { projects: advanceCursor(cursor, "projects", projectRows), interventions: advanceCursor(cursor, "interventions", interventionRows), assets: advanceCursor(cursor, "assets", assetRows) },
+      message: `${projectRows.length} projets · ${interventionRows.length} interventions · ${assetRows.length} actifs`,
+    };
+  }
+  if (group === "hse") {
+    const [hseRows, qualityRows] = await Promise.all([
+      db.select({ id: hseEvents.id }).from(hseEvents).where(gt(hseEvents.id, cursor.hseEvents || 0)),
+      db.select({ id: qualityRecords.id }).from(qualityRecords).where(gt(qualityRecords.id, cursor.qualityRecords || 0)),
+    ]);
+    return {
+      count: hseRows.length + qualityRows.length,
+      cursor: { hseEvents: advanceCursor(cursor, "hseEvents", hseRows), qualityRecords: advanceCursor(cursor, "qualityRecords", qualityRows) },
+      message: `${hseRows.length} événements HSE · ${qualityRows.length} contrôles qualité`,
+    };
+  }
+  throw new Error("Groupe de ressources non pris en charge");
+}
 
 export async function GET() {
   if (!(await getCrmUser())) return error("Accès refusé", 403);
@@ -58,11 +114,20 @@ export async function GET() {
       { code: "706", name: "Prestations de services", accountType: "revenue" },
     ]).onConflictDoNothing();
   }
+  const existingConnectors = await db.select({ id: syncConnectors.id }).from(syncConnectors).limit(1);
+  if (!existingConnectors.length) {
+    await db.insert(syncConnectors).values([
+      { name: "Référentiel clients", resourceGroup: "crm", description: "Comptes entreprise, contacts et sites clients", schedule: "Toutes les 6 heures" },
+      { name: "Opérations terrain", resourceGroup: "operations", description: "Projets, interventions et équipements maintenus", schedule: "Toutes les heures" },
+      { name: "HSE & Qualité", resourceGroup: "hse", description: "Événements HSE, contrôles et actions correctives", schedule: "Toutes les 2 heures" },
+    ]).onConflictDoNothing();
+  }
   const [
     companyRows, clientRows, siteRows, dealRows, documentRows, paymentRows, requestRows, projectRows,
     taskRows, interventionRows, assetRows, inventoryRows, ticketRows, hseRows,
     supplierRows, saleRows, purchaseRows, employeeRows, leaveRows, timeRows,
     qualityRows, fleetRows, expenseRows, workOrderRows, accountRows, journalRows, journalLineRows, interventionDocumentRows,
+    connectorRows, syncRunRows, exportJobRows,
   ] = await Promise.all([
     db.select().from(companies).orderBy(companies.name),
     db.select().from(clients).orderBy(desc(clients.id)),
@@ -92,6 +157,9 @@ export async function GET() {
     db.select().from(journalEntries).orderBy(desc(journalEntries.id)),
     db.select().from(journalLines).orderBy(desc(journalLines.id)),
     db.select().from(interventionDocuments).orderBy(desc(interventionDocuments.id)),
+    db.select().from(syncConnectors).orderBy(syncConnectors.name),
+    db.select().from(syncRuns).orderBy(desc(syncRuns.id)).limit(100),
+    db.select().from(exportJobs).orderBy(desc(exportJobs.id)).limit(100),
   ]);
   return Response.json({
     companies: companyRows, clients: clientRows, clientSites: siteRows,
@@ -104,6 +172,7 @@ export async function GET() {
     fleetVehicles: fleetRows, expenses: expenseRows, workOrders: workOrderRows,
     ledgerAccounts: accountRows, journalEntries: journalRows, journalLines: journalLineRows,
     interventionDocuments: interventionDocumentRows,
+    syncConnectors: connectorRows, syncRuns: syncRunRows, exportJobs: exportJobRows,
   });
 }
 
@@ -113,6 +182,38 @@ export async function POST(request: Request) {
   const payload = await request.json() as Record<string, unknown>;
   const action = clean(payload.action, 80);
   const db = getDb();
+
+  if (action === "toggleSyncConnector") {
+    const id = Number(payload.id);
+    const [connector] = await db.select().from(syncConnectors).where(eq(syncConnectors.id, id)).limit(1);
+    if (!connector) return error("Connecteur introuvable", 404);
+    await db.update(syncConnectors).set({ enabled: !connector.enabled, status: connector.enabled ? "paused" : "ready" }).where(eq(syncConnectors.id, id));
+    return Response.json({ ok: true });
+  }
+  if (action === "runSyncConnector") {
+    const id = Number(payload.id);
+    const [connector] = await db.select().from(syncConnectors).where(eq(syncConnectors.id, id)).limit(1);
+    if (!connector) return error("Connecteur introuvable", 404);
+    if (!connector.enabled) return error("Activez le connecteur avant de le synchroniser");
+    const startedAt = new Date().toISOString();
+    const mode = connector.incremental ? "incremental" : "complete";
+    const [run] = await db.insert(syncRuns).values({ connectorId: connector.id, mode, startedAt, triggeredBy: user.email.toLowerCase() }).returning();
+    await db.update(syncConnectors).set({ status: "running", lastStartedAt: startedAt, lastError: "" }).where(eq(syncConnectors.id, connector.id));
+    try {
+      const previous = connector.incremental ? parseCursor(connector.lastCursor) : {};
+      const result = await collectSyncRows(db, connector.resourceGroup, previous);
+      const completedAt = new Date().toISOString();
+      await db.update(syncRuns).set({ status: "completed", completedAt, recordsRead: result.count, recordsWritten: result.count, cursor: JSON.stringify(result.cursor), message: result.message }).where(eq(syncRuns.id, run.id));
+      await db.update(syncConnectors).set({ status: "healthy", lastCursor: JSON.stringify(result.cursor), lastCompletedAt: completedAt, recordsProcessed: connector.recordsProcessed + result.count }).where(eq(syncConnectors.id, connector.id));
+      return Response.json({ ok: true, records: result.count, cursor: result.cursor });
+    } catch (cause) {
+      const completedAt = new Date().toISOString();
+      const message = cause instanceof Error ? cause.message.slice(0, 500) : "Échec de synchronisation";
+      await db.update(syncRuns).set({ status: "failed", completedAt, message }).where(eq(syncRuns.id, run.id));
+      await db.update(syncConnectors).set({ status: "error", lastError: message }).where(eq(syncConnectors.id, connector.id));
+      return error(message, 500);
+    }
+  }
 
   if (action === "createLedgerAccount") {
     const code = clean(payload.code, 20); const name = clean(payload.name, 160);

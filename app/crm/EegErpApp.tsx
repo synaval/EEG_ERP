@@ -15,6 +15,7 @@ type Store = {
   employees:Row[]; leaveRequests:Row[]; timeEntries:Row[]; qualityRecords:Row[];
   fleetVehicles:Row[]; expenses:Row[]; workOrders:Row[];
   ledgerAccounts:Row[]; journalEntries:Row[]; journalLines:Row[]; interventionDocuments:Row[];
+  syncConnectors:Row[]; syncRuns:Row[]; exportJobs:Row[];
 };
 type Row = Record<string, string | number | null> & { id:number };
 type Option = [string, string];
@@ -22,7 +23,7 @@ type Field = { name:string; label:string; type?:string; required?:boolean; place
 type FormConfig = { title:string; action:string; submit:string; fields:Field[] };
 type ModuleTab = { id:string; label:string; count?:number };
 
-const blank:Store = { companies:[],clients:[],clientSites:[],deals:[],documents:[],payments:[],quoteRequests:[],projects:[],tasks:[],interventions:[],assets:[],inventory:[],tickets:[],hseEvents:[],suppliers:[],salesOrders:[],purchaseOrders:[],employees:[],leaveRequests:[],timeEntries:[],qualityRecords:[],fleetVehicles:[],expenses:[],workOrders:[],ledgerAccounts:[],journalEntries:[],journalLines:[],interventionDocuments:[] };
+const blank:Store = { companies:[],clients:[],clientSites:[],deals:[],documents:[],payments:[],quoteRequests:[],projects:[],tasks:[],interventions:[],assets:[],inventory:[],tickets:[],hseEvents:[],suppliers:[],salesOrders:[],purchaseOrders:[],employees:[],leaveRequests:[],timeEntries:[],qualityRecords:[],fleetVehicles:[],expenses:[],workOrders:[],ledgerAccounts:[],journalEntries:[],journalLines:[],interventionDocuments:[],syncConnectors:[],syncRuns:[],exportJobs:[] };
 const money=(n:unknown)=>`${Number(n||0).toLocaleString("fr-FR")} FCFA`;
 const label=(value:unknown)=>String(value||"—").replaceAll("_"," ");
 const byId=(rows:{id:number}[],id:unknown)=>rows.find(row=>row.id===Number(id));
@@ -33,6 +34,7 @@ const modules = [
   ["field","Interventions","⌖"],["maintenance","Maintenance","⚙"],["production","Production","◈"],
   ["stock","Stock","▤"],["finance","Finance","◎"],["hr","RH & temps","♙"],
   ["quality","Qualité","✓"],["hse","HSE","△"],["fleet","Parc","▱"],["support","SAV","!"],
+  ["datahub","Data Hub","↻"],
   ["assistant","EEG AI","✦"],
 ] as const;
 
@@ -53,6 +55,7 @@ const moduleCopy:Record<string,[string,string]> = {
   hse:["Hygiène, sécurité, environnement","Incidents, near miss, audits et permis de travail"],
   fleet:["Parc automobile","Affectations, disponibilité et entretiens"],
   support:["Service après-vente","Tickets, priorités, affectations et résolution"],
+  datahub:["Data Hub & exports","Synchronisations incrémentales, traçabilité et données décisionnelles"],
   assistant:["Assistant EEG AI","Analyse opérationnelle sécurisée à partir des indicateurs de la plateforme"],
 };
 
@@ -74,6 +77,7 @@ function moduleTabs(module:string,s:Store):ModuleTab[]{
     hse:[{id:"overview",label:"Registre HSE",count:s.hseEvents.length},{id:"critical",label:"Prioritaires",count:s.hseEvents.filter(row=>["high","critical"].includes(String(row.severity))&&row.status!=="closed").length},{id:"closed",label:"Clôturés",count:s.hseEvents.filter(row=>row.status==="closed").length}],
     fleet:[{id:"overview",label:"Tout le parc",count:s.fleetVehicles.length},{id:"available",label:"Disponibles",count:s.fleetVehicles.filter(row=>row.status==="available").length},{id:"maintenance",label:"Maintenance",count:s.fleetVehicles.filter(row=>row.status==="maintenance").length}],
     support:[{id:"overview",label:"Tous les tickets",count:s.tickets.length},{id:"open",label:"À traiter",count:s.tickets.filter(row=>!["resolved","closed"].includes(String(row.status))).length},{id:"resolved",label:"Résolus",count:s.tickets.filter(row=>["resolved","closed"].includes(String(row.status))).length}],
+    datahub:[{id:"overview",label:"Vue générale"},{id:"connectors",label:"Connecteurs",count:s.syncConnectors.length},{id:"history",label:"Historique",count:s.syncRuns.length},{id:"exports",label:"Exports",count:s.exportJobs.length}],
   };
   return configs[module]||[];
 }
@@ -146,6 +150,7 @@ function ModuleView({module,view,store,query,post,open,navigate,evidence,company
   if(module==="hse")return <Hse store={store} query={query} post={post} view={view}/>;
   if(module==="fleet")return <Fleet store={store} query={query} post={post} view={view}/>;
   if(module==="support")return <Support store={store} query={query} post={post} view={view}/>;
+  if(module==="datahub")return <DataHub store={store} query={query} post={post} view={view}/>;
   if(module==="assistant")return <AiAssistant/>;
   return <button onClick={()=>open("client")}>Créer une donnée</button>;
 }
@@ -166,6 +171,7 @@ function AppHome({store,navigate}:{store:Store;navigate:(s:string)=>void}){
     ["hse","HSE","Sécurité et actions",store.hseEvents.length,"△"],
     ["fleet","Parc automobile","Véhicules et entretiens",store.fleetVehicles.length,"▱"],
     ["support","SAV","Tickets clients",store.tickets.length,"!"],
+    ["datahub","Data Hub","Synchronisations et exports",store.syncRuns.length+store.exportJobs.length,"↻"],
     ["assistant","EEG AI","Assistant opérationnel",0,"✦"],
   ];
   return <><section className="erp-welcome"><div><small>EEG DIGITAL WORKSPACE</small><h2>Tous les métiers,<br/><em>une seule plateforme.</em></h2><p>Inspirée de la couverture fonctionnelle d’Axelor, conçue autour des opérations réelles d’Exploit Engineering.</p></div><div className="erp-welcome-stat"><b>{cards.reduce((s,c)=>s+c[3],0)}</b><span>enregistrements métier suivis</span><button onClick={()=>navigate("dashboard")}>Ouvrir le cockpit →</button></div></section><div className="app-grid">{cards.map(([id,name,description,count,icon])=><button onClick={()=>navigate(id)} key={id}><span className="app-icon">{icon}</span><div><b>{name}</b><small>{description}</small></div><strong>{count}</strong></button>)}</div></>;
@@ -204,6 +210,37 @@ function Hse({store,query,post,view}:{store:Store;query:string;post:Post;view:st
 function Fleet({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="available"?store.fleetVehicles.filter(row=>row.status==="available"):view==="maintenance"?store.fleetVehicles.filter(row=>row.status==="maintenance"):store.fleetVehicles;return <Panel title="Véhicules & engins" note={`${rows.length} véhicules affichés`}><DataTable query={query} rows={rows} empty="Aucun véhicule dans cette vue"><Col title="Véhicule" render={r=><><b>{r.makeModel}</b><small>{r.registration}</small></>}/><Col title="Type" field="vehicleType"/><Col title="Conducteur" field="driver"/><Col title="Prochain entretien" field="nextService"/><Col title="Disponibilité" render={r=><Status value={r.status} options={workflow.fleet} change={status=>post({action:"updateFleetStatus",id:r.id,status})}/>} /></DataTable></Panel>}
 
 function Support({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="open"?store.tickets.filter(row=>!["resolved","closed"].includes(String(row.status))):view==="resolved"?store.tickets.filter(row=>["resolved","closed"].includes(String(row.status))):store.tickets;return <Panel title="Tickets SAV" note={`${rows.length} tickets affichés`}><DataTable query={query} rows={rows} empty="Aucun ticket dans cette vue"><Col title="Ticket" render={r=><><b>SAV-{String(r.id).padStart(5,"0")}</b><small>{r.title}</small></>}/><Col title="Client" render={r=>byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}/><Col title="Priorité" render={r=><Badge value={r.priority}/>} /><Col title="Affectation" field="assignedTo"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.tickets} change={status=>post({action:"updateTicketStatus",id:r.id,status})}/>} /></DataTable></Panel>}
+
+const exportResources = [
+  ["companies","Comptes entreprise","Organisations, segmentation et coordonnées"],
+  ["clients","Contacts","Contacts liés aux comptes clients"],
+  ["sites","Sites clients","Implantations et hiérarchie opérationnelle"],
+  ["projects","Projets","Budgets, avancement et responsables"],
+  ["interventions","Interventions","Planning, statuts et traçabilité terrain"],
+  ["assets","Équipements","Actifs, numéros de série et maintenance"],
+  ["hse","HSE & Qualité","Événements, contrôles et actions"],
+] as const;
+
+function displayDate(value:unknown){const raw=String(value||"");if(!raw)return "Jamais";const date=new Date(raw);return Number.isNaN(date.getTime())?raw:date.toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})}
+function cursorLabel(value:unknown){try{const cursor=JSON.parse(String(value||"{}")) as Record<string,number>;const entries=Object.entries(cursor);return entries.length?entries.map(([key,id])=>`${key} #${id}`).join(" · "):"Initial"}catch{return "Initial"}}
+
+function DataHub({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){
+  const completed=store.syncRuns.filter(row=>row.status==="completed");
+  const processed=completed.reduce((sum,row)=>sum+Number(row.recordsWritten||0),0);
+  const errors=store.syncConnectors.filter(row=>row.status==="error").length;
+  return <Stack>
+    {view==="overview"&&<>
+      <section className="datahub-hero"><div><small>EEG DATA OPERATIONS</small><h2>Des données fiables, prêtes pour le pilotage.</h2><p>Synchronisation incrémentale par point de reprise, exports normalisés et journal complet de chaque exécution.</p></div><a href="https://developer.safetyculture.com/docs/safetyculture-exporter" target="_blank" rel="noreferrer">Benchmark SafetyCulture ↗</a></section>
+      <div className="kpis datahub-kpis"><Kpi label="Connecteurs actifs" value={String(store.syncConnectors.filter(row=>row.enabled).length)} note={`${store.syncConnectors.length} flux configurés`}/><Kpi label="Exécutions réussies" value={String(completed.length)} note={`${store.syncRuns.length} exécutions journalisées`}/><Kpi label="Enregistrements traités" value={String(processed)} note="Écriture incrémentale"/><Kpi label="Erreurs actives" value={String(errors)} note={errors?"Action requise":"Tous les flux sont sains"}/></div>
+    </>}
+    {(["overview","connectors"].includes(view))&&<section className="connector-grid">{store.syncConnectors.map(connector=>{const latest=store.syncRuns.find(run=>run.connectorId===connector.id);return <article key={connector.id} className={`connector-card ${connector.status}`}><header><div><span>↻</span><div><small>{connector.resourceGroup}</small><h3>{connector.name}</h3></div></div><Badge value={connector.status}/></header><p>{connector.description}</p><dl><div><dt>Mode</dt><dd>{connector.incremental?"Incrémental":"Complet"}</dd></div><div><dt>Planification</dt><dd>{connector.schedule}</dd></div><div><dt>Dernier succès</dt><dd>{displayDate(connector.lastCompletedAt)}</dd></div><div><dt>Point de reprise</dt><dd>{cursorLabel(connector.lastCursor)}</dd></div></dl>{latest&&<div className="connector-latest"><span>{latest.message||"Exécution journalisée"}</span><b>{latest.recordsWritten||0} lignes</b></div>}<footer><button className="sync-button" disabled={!connector.enabled||connector.status==="running"} onClick={()=>post({action:"runSyncConnector",id:connector.id})}>{connector.status==="running"?"Synchronisation…":"Synchroniser"}</button><button className="toggle-button" onClick={()=>post({action:"toggleSyncConnector",id:connector.id})}>{connector.enabled?"Mettre en pause":"Activer"}</button></footer></article>})}</section>}
+    {view==="history"&&<Panel title="Journal des synchronisations" note="Traçabilité des exécutions, volumes et points de reprise"><DataTable query={query} rows={store.syncRuns} empty="Aucune synchronisation exécutée"><Col title="Flux" render={r=><><b>{byId(store.syncConnectors,r.connectorId)?.name||"Connecteur"}</b><small>{r.mode}</small></>}/><Col title="Démarrage" render={r=>displayDate(r.startedAt)}/><Col title="Fin" render={r=>displayDate(r.completedAt)}/><Col title="Volumes" render={r=><strong>{r.recordsWritten||0} lignes</strong>}/><Col title="Résultat" render={r=><><Badge value={r.status}/><small>{r.message}</small></>}/><Col title="Checkpoint" render={r=><span className="cursor-cell">{cursorLabel(r.cursor)}</span>}/></DataTable></Panel>}
+    {view==="exports"&&<>
+      <section className="export-grid">{exportResources.map(([id,name,description])=><article key={id}><span>⇩</span><div><h3>{name}</h3><p>{description}</p></div><div className="export-actions"><a href={`/api/erp/exports?resource=${id}&format=csv`}>CSV</a><a href={`/api/erp/exports?resource=${id}&format=json`}>JSON</a></div></article>)}</section>
+      <Panel title="Historique des exports" note="Chaque téléchargement est journalisé"><DataTable query={query} rows={store.exportJobs} empty="Aucun export généré"><Col title="Fichier" render={r=><><b>{r.filename}</b><small>{r.resource}</small></>}/><Col title="Format" render={r=><Badge value={r.format}/>} /><Col title="Lignes" render={r=><strong>{r.recordCount}</strong>}/><Col title="Demandé par" field="requestedBy"/><Col title="Date" render={r=>displayDate(r.completedAt)}/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>
+    </>}
+  </Stack>
+}
 
 function NotificationCenter(){const [open,setOpen]=useState(false);const [items,setItems]=useState<Row[]>([]);const [unread,setUnread]=useState(0);const last=useRef(0);const load=useCallback(async()=>{try{const r=await fetch("/api/erp/notifications");const b=await r.json();if(!r.ok)return;const rows=(b.notifications||[]) as Row[];setItems(rows);setUnread(Number(b.unread)||0);const newest=rows.find(row=>!row.isRead);if(newest&&Number(newest.id)>last.current&&last.current&&"Notification" in window&&Notification.permission==="granted")new Notification(String(newest.title),{body:String(newest.message),icon:"/assets/exploit-logo-transparent.png"});last.current=Math.max(last.current,Number(rows[0]?.id||0))}catch{}},[]);useEffect(()=>{const initial=setTimeout(()=>void load(),0);const timer=setInterval(load,30000);return()=>{clearTimeout(initial);clearInterval(timer)}},[load]);async function toggle(){setOpen(value=>!value);if("Notification" in window&&Notification.permission==="default")await Notification.requestPermission()}async function read(id?:number){await fetch("/api/erp/notifications",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(id?{id}:{all:true})});await load()}return <div className="notification-center"><button className="notification-trigger" onClick={toggle} aria-label="Notifications">♢{unread>0&&<b>{unread}</b>}</button>{open&&<div className="notification-popover"><header><div><small>CENTRE D’ALERTES</small><h3>Notifications</h3></div>{unread>0&&<button onClick={()=>read()}>Tout lire</button>}</header><div>{items.length?items.map(item=><button className={item.isRead?"read":""} key={item.id} onClick={()=>read(item.id)}><b>{item.title}</b><span>{item.message}</span><small>{String(item.createdAt||"").replace("T"," ")}</small></button>):<p>Aucune notification</p>}</div></div>}</div>}
 
