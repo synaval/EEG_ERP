@@ -41,6 +41,10 @@ const copy: Record<string, [string, string]> = {
     "Statut non vérifié",
     "Aucun contrôle réglementaire validé n’est disponible.",
   ],
+  scheduled_pending: [
+    "Contrôle programmé",
+    "Aucun contrôle n’est encore validé ; la prochaine intervention est déjà planifiée.",
+  ],
 };
 const date = (value: string) =>
   value
@@ -102,7 +106,9 @@ export default function EquipmentPublicPage({
         <div className="status-icon">
           {["valid", "due_soon", "reservations"].includes(data.publicStatus)
             ? "✓"
-            : "!"}
+            : data.publicStatus === "scheduled_pending"
+              ? "◷"
+              : "!"}
         </div>
         <div>
           <small>STATUT DU CONTRÔLE</small>

@@ -32,14 +32,16 @@ export async function GET(
         .where(eq(inspectionTemplates.id, run.templateId))
         .limit(1)
     : [];
-  const due = run?.nextDueDate ? new Date(run.nextDueDate) : null;
+  const nextControlAt = run?.nextDueDate || asset.nextControlAt;
+  const due = nextControlAt ? new Date(nextControlAt) : null;
   const days = due ? Math.ceil((due.getTime() - Date.now()) / 86400000) : null;
   let publicStatus = "unknown";
   if (run?.verdict === "non_compliant") publicStatus = "non_compliant";
+  else if ((!run || run.verdict === "pending") && due) publicStatus = "scheduled_pending";
   else if (!run || !due) publicStatus = "unknown";
   else if (days !== null && days < 0) publicStatus = "expired";
   else if (run.verdict === "reservations") publicStatus = "reservations";
-  else if (days !== null && days <= 30) publicStatus = "due_soon";
+  else if (days !== null && days <= Math.max(1, asset.reminderDaysBefore || 30)) publicStatus = "due_soon";
   else publicStatus = "valid";
   return Response.json({
     equipment: {
@@ -51,9 +53,9 @@ export async function GET(
       location: asset.location,
       publicStatus,
       lastControlAt: run?.completedAt || "",
-      nextControlAt: run?.nextDueDate || "",
+      nextControlAt,
       verdict: run?.verdict || "pending",
-      controlName: template?.name || "Aucun contrôle validé",
+      controlName: template?.name || (nextControlAt ? "Contrôle réglementaire programmé" : "Aucun contrôle validé"),
       inspectorName: run?.inspectorName || "",
       reportHash: run?.reportHash || "",
       hasReport: Boolean(run),

@@ -18,6 +18,16 @@ type Asset = Row & {
   serialNumber: string;
   location: string;
   complianceStatus: string;
+  regulatoryRequired: boolean;
+  autoReschedule: boolean;
+  controlFrequencyMonths: number;
+  reminderDaysBefore: number;
+  nextControlAt: string;
+  scheduleStatus: string;
+  daysRemaining: number | null;
+  nextInterventionId: number | null;
+  nextInterventionAt: string;
+  nextInterventionStatus: string;
   qrToken: string | null;
 };
 type AssetType = Row & {
@@ -37,7 +47,8 @@ type DashboardData = {
   actions: Row[];
   inspections: Row[];
   plans: Row[];
-  kpis: { totalAssets: number; openActions: number; inspections30d: number };
+  schedule: Asset[];
+  kpis: { totalAssets: number; openActions: number; inspections30d: number; regulatoryAssets: number; dueSoonControls: number; overdueControls: number; autoScheduledControls: number };
   onboarding: { types: boolean; assets: boolean; templates: boolean };
 };
 type Store = {
@@ -70,13 +81,20 @@ const labels: Record<string, string> = {
   runtime: "Heures de fonctionnement",
   odometer: "Odomètre",
   cycles: "Cycles",
+  scheduled: "Programmé",
+  due_soon: "Bientôt dû",
+  overdue: "En retard",
+  not_scheduled: "À programmer",
+  not_required: "Non soumis",
+  valid: "À jour",
+  planned: "Planifiée",
 };
 const display = (value: unknown) => labels[String(value)] || String(value || "—");
 const date = (value: unknown) => value ? new Date(String(value)).toLocaleDateString("fr-FR") : "—";
 const byId = <T extends { id: number }>(rows: T[], id: unknown) => rows.find((row) => row.id === Number(id));
 const emptyData: DashboardData = {
-  assets: [], assetTypes: [], templates: [], typeTemplateLinks: [], companies: [], sites: [], actions: [], inspections: [], plans: [],
-  kpis: { totalAssets: 0, openActions: 0, inspections30d: 0 },
+  assets: [], assetTypes: [], templates: [], typeTemplateLinks: [], companies: [], sites: [], actions: [], inspections: [], plans: [], schedule: [],
+  kpis: { totalAssets: 0, openActions: 0, inspections30d: 0, regulatoryAssets: 0, dueSoonControls: 0, overdueControls: 0, autoScheduledControls: 0 },
   onboarding: { types: false, assets: false, templates: false },
 };
 
@@ -146,7 +164,10 @@ export default function AssetManagement({ store, query, view, open }: { store: S
           </section>
           <section className="asset-kpis" aria-label="Indicateurs des actifs">
             <Kpi icon="◇" value={data.kpis.totalAssets} label="Total des actifs" tone="blue" />
-            <Kpi icon="!" value={data.kpis.openActions} label="Actions ouvertes" tone="orange" />
+            <Kpi icon="⌁" value={data.kpis.regulatoryAssets} label="Soumis à contrôle" tone="blue" />
+            <Kpi icon="↻" value={data.kpis.autoScheduledControls} label="Contrôles reprogrammés" tone="green" />
+            <Kpi icon="◷" value={data.kpis.dueSoonControls} label="Échéances · 30 jours" tone="orange" />
+            <Kpi icon="!" value={data.kpis.overdueControls} label="Contrôles en retard" tone="red" />
             <Kpi icon="✓" value={data.kpis.inspections30d} label="Inspections · 30 jours" tone="green" />
           </section>
           <section className="asset-list-card">
@@ -167,7 +188,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
             {selected.length > 0 && <div className="asset-bulk"><b>{selected.length} sélectionné{selected.length > 1 ? "s" : ""}</b><a href={`/api/erp/assets/${selected[0]}/macaron`} target="_blank">Créer le macaron QR</a><button onClick={() => setSelected([])}>Tout effacer</button></div>}
             <div className="asset-table-wrap">
               <table className="asset-table">
-                <thead><tr><th><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length > 0 && selected.length === filtered.length} onChange={(event) => setSelected(event.target.checked ? filtered.map((asset) => asset.id) : [])} /></th><th>Actif</th><th>Type</th><th>Site / position</th><th>Statut</th><th>Dernier contrôle</th><th>Actions ouvertes</th><th>QR / VGP</th></tr></thead>
+                <thead><tr><th><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length > 0 && selected.length === filtered.length} onChange={(event) => setSelected(event.target.checked ? filtered.map((asset) => asset.id) : [])} /></th><th>Actif</th><th>Type</th><th>Site / position</th><th>Statut</th><th>Dernier contrôle</th><th>Prochain contrôle</th><th>Actions</th><th>QR / VGP</th></tr></thead>
                 <tbody>{filtered.map((asset) => {
                   const openActions = data.actions.filter((action) => Number(action.assetId) === asset.id && action.status !== "completed").length;
                   const lastInspection = data.inspections.find((inspection) => Number(inspection.assetId) === asset.id);
@@ -178,6 +199,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
                     <td><b>{byId(data.sites, asset.siteId)?.name || "Site non défini"}</b><small>{asset.location || "Position non renseignée"}</small></td>
                     <td><Status value={asset.status} /></td>
                     <td>{lastInspection ? date(lastInspection.completedAt) : <i>— Non inspecté</i>}</td>
+                    <td><Status value={asset.scheduleStatus} /><small>{asset.regulatoryRequired ? date(asset.nextControlAt) : "Non soumis"}{asset.nextInterventionAt ? ` · intervention ${date(asset.nextInterventionAt)}` : ""}</small></td>
                     <td><button className="asset-count" onClick={() => setProfileId(asset.id)}>{openActions}</button></td>
                     <td><div className="asset-links">{asset.qrToken && <a href={`/equipment/${asset.qrToken}`} target="_blank">QR</a>}<a href={`/api/erp/assets/${asset.id}/macaron`} target="_blank">Macaron</a></div></td>
                   </tr>;
@@ -190,6 +212,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
       )}
       {view === "actions" && <OperationsList title="Actions ouvertes" rows={data.actions} assets={data.assets} columns={["priority", "status", "dueDate"]} empty="Aucune action ouverte sur le parc." onAsset={setProfileId} />}
       {view === "inspections" && <OperationsList title="Inspections récentes" rows={data.inspections} assets={data.assets} columns={["verdict", "status", "completedAt"]} empty="Aucune inspection sur les 30 derniers jours." onAsset={setProfileId} />}
+      {view === "schedule" && <RegulatorySchedule rows={data.schedule} sites={data.sites} onAsset={setProfileId} />}
       {view === "plans" && <OperationsList title="Plans de maintenance préventive" rows={data.plans} assets={data.assets} columns={["triggerType", "nextDueDate", "nextDueValue"]} empty="Aucun plan préventif paramétré." onAsset={setProfileId} />}
       {view === "types" && <AssetSettings data={data} refresh={load} />}
       {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} />}
@@ -214,6 +237,14 @@ function Empty({ icon, title, text, action, onAction }: { icon: string; title: s
 function OperationsList({ title, rows, assets, columns, empty, onAsset }: { title: string; rows: Row[]; assets: Asset[]; columns: string[]; empty: string; onAsset: (id: number) => void }) {
   return <section className="asset-list-card asset-operations"><header><div><small>SUIVI OPÉRATIONNEL</small><h2>{title}</h2></div><span>{rows.length} enregistrement{rows.length > 1 ? "s" : ""}</span></header>
     {rows.length ? <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Actif</th><th>Désignation</th>{columns.map((column) => <th key={column}>{display(column)}</th>)}</tr></thead><tbody>{rows.map((row) => { const asset = byId(assets, row.assetId); return <tr key={row.id}><td><button className="asset-row-link" onClick={() => asset && onAsset(asset.id)}>{asset?.name || `Actif #${row.assetId}`}</button></td><td>{String(row.title || row.name || row.templateName || "—")}</td>{columns.map((column) => <td key={column}>{column.toLowerCase().includes("date") ? date(row[column]) : display(row[column])}</td>)}</tr>; })}</tbody></table></div> : <Empty icon="✓" title={empty} text="Les nouveaux éléments apparaîtront ici automatiquement." />}
+  </section>;
+}
+
+function RegulatorySchedule({ rows, sites, onAsset }: { rows: Asset[]; sites: Row[]; onAsset: (id: number) => void }) {
+  const order: Record<string, number> = { overdue: 0, due_soon: 1, not_scheduled: 2, scheduled: 3, valid: 4 };
+  const sorted = [...rows].sort((left, right) => (order[left.scheduleStatus] ?? 9) - (order[right.scheduleStatus] ?? 9) || String(left.nextControlAt).localeCompare(String(right.nextControlAt)));
+  return <section className="asset-list-card asset-operations regulatory-schedule"><header><div><small>ÉCHÉANCIER RÉGLEMENTAIRE</small><h2>Contrôles automatiquement reprogrammés</h2><p>Chaque contrôle clôturé génère l’intervention suivante, met à jour le plan et notifie les équipes.</p></div><span>{rows.length} équipement{rows.length > 1 ? "s" : ""} suivi{rows.length > 1 ? "s" : ""}</span></header>
+    {sorted.length ? <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Équipement</th><th>Site</th><th>État échéance</th><th>Prochain contrôle</th><th>Intervention</th><th>Périodicité</th><th>Automatisation</th></tr></thead><tbody>{sorted.map((asset) => <tr key={asset.id}><td><button className="asset-row-link" onClick={() => onAsset(asset.id)}><b>{asset.name}</b><small>{asset.uniqueCode}</small></button></td><td>{String(byId(sites, asset.siteId)?.name || asset.location || "Site non défini")}</td><td><Status value={asset.scheduleStatus} />{asset.daysRemaining !== null && <small>{asset.daysRemaining < 0 ? `${Math.abs(asset.daysRemaining)} j de retard` : `${asset.daysRemaining} j restants`}</small>}</td><td><b>{date(asset.nextControlAt)}</b></td><td>{asset.nextInterventionId ? <><Status value={asset.nextInterventionStatus || "planned"} /><small>#{asset.nextInterventionId} · {date(asset.nextInterventionAt)}</small></> : <Status value="not_scheduled" />}</td><td>Tous les {asset.controlFrequencyMonths} mois</td><td><Status value={asset.autoReschedule ? "scheduled" : "not_scheduled"} /><small>Alerte J-{asset.reminderDaysBefore}</small></td></tr>)}</tbody></table></div> : <Empty icon="↻" title="Aucun équipement réglementé" text="Activez « Soumis à contrôle obligatoire » dans la fiche d’un équipement." />}
   </section>;
 }
 
@@ -254,10 +285,11 @@ function ImportAssets({ data, store, close, done }: { data: DashboardData; store
     if (!response.ok) return setError(body.error || body.errors?.[0]?.message || "Import impossible");
     done();
   }
-  return <div className="asset-modal-bg" onMouseDown={(event) => event.target === event.currentTarget && close()}><section className="asset-dialog"><header><div><small>IMPORT GROUPÉ</small><h2>Importer des actifs</h2></div><button onClick={close} aria-label="Fermer">×</button></header><form className="asset-form" onSubmit={submit}><div className="asset-import-note"><b>Colonnes acceptées</b><span>code, name, manufacturer, model, serialNumber, location, status</span><small>Séparateur virgule ou point-virgule · 500 lignes maximum.</small></div>{error && <div className="asset-alert">{error}</div>}<label>Entreprise<select name="companyId" required value={companyId} onChange={(event) => setCompanyId(event.target.value)}><option value="">Sélectionner</option>{data.companies.map((company) => <option key={company.id} value={company.id}>{String(company.name)}</option>)}</select></label><label>Client<select name="clientId" required><option value="">Sélectionner</option>{store.clients.filter((client) => String(client.companyId) === companyId).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label>Site<select name="siteId"><option value="">Non défini</option>{data.sites.filter((site) => String(site.companyId) === companyId).map((site) => <option key={site.id} value={site.id}>{String(site.name)}</option>)}</select></label><label>Type d’actif<select name="assetTypeId"><option value="">Type indiqué dans le CSV</option>{data.assetTypes.filter((type) => String(type.companyId) === companyId).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label><label className="asset-dropzone"><input type="file" name="file" accept=".csv,text/csv" required /><span>⇧</span><b>Glissez votre fichier CSV ici</b><small>ou cliquez pour le parcourir</small></label><button className="asset-primary" disabled={busy}>{busy ? "Import en cours…" : "Importer le parc"}</button></form></section></div>;
+  return <div className="asset-modal-bg" onMouseDown={(event) => event.target === event.currentTarget && close()}><section className="asset-dialog"><header><div><small>IMPORT GROUPÉ</small><h2>Importer des actifs</h2></div><button onClick={close} aria-label="Fermer">×</button></header><form className="asset-form" onSubmit={submit}><div className="asset-import-note"><b>Colonnes acceptées</b><span>code, name, manufacturer, model, serialNumber, location, status, reglementaire, periodiciteMois, prochainControle, alerteJours</span><small>Les types liés à une checklist obligatoire activent automatiquement l’échéancier · 500 lignes maximum.</small></div>{error && <div className="asset-alert">{error}</div>}<label>Entreprise<select name="companyId" required value={companyId} onChange={(event) => setCompanyId(event.target.value)}><option value="">Sélectionner</option>{data.companies.map((company) => <option key={company.id} value={company.id}>{String(company.name)}</option>)}</select></label><label>Client<select name="clientId" required><option value="">Sélectionner</option>{store.clients.filter((client) => String(client.companyId) === companyId).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label>Site<select name="siteId"><option value="">Non défini</option>{data.sites.filter((site) => String(site.companyId) === companyId).map((site) => <option key={site.id} value={site.id}>{String(site.name)}</option>)}</select></label><label>Type d’actif<select name="assetTypeId"><option value="">Type indiqué dans le CSV</option>{data.assetTypes.filter((type) => String(type.companyId) === companyId).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label><label className="asset-dropzone"><input type="file" name="file" accept=".csv,text/csv" required /><span>⇧</span><b>Glissez votre fichier CSV ici</b><small>ou cliquez pour le parcourir</small></label><button className="asset-primary" disabled={busy}>{busy ? "Import en cours…" : "Importer le parc"}</button></form></section></div>;
 }
 
 type AssetDetail = {
+  serverNow: string;
   asset: Asset & Record<string, unknown>;
   assetType: AssetType | null;
   client: Row | null;
@@ -267,6 +299,7 @@ type AssetDetail = {
   plans: Row[];
   usage: Row[];
   inspections: Row[];
+  upcomingInterventions: Row[];
   attachments: Row[];
   auditEvents: Row[];
 };
@@ -315,9 +348,14 @@ function Overview({ detail, change, mutate }: { detail: AssetDetail; change: (ta
   const openObservations = detail.observations.filter((observation) => observation.status !== "resolved");
   const images = detail.attachments.filter((file) => file.purpose === "image");
   const documents = detail.attachments.filter((file) => file.purpose !== "image");
+  const nextIntervention = detail.upcomingInterventions[0];
+  const dueTime = detail.asset.nextControlAt ? new Date(String(detail.asset.nextControlAt)).getTime() : NaN;
+  const serverNow = new Date(detail.serverNow).getTime();
+  const daysRemaining = Number.isFinite(dueTime) && Number.isFinite(serverNow) ? Math.ceil((dueTime - serverNow) / 86_400_000) : null;
+  const scheduleStatus = !detail.asset.regulatoryRequired ? "not_required" : !detail.asset.nextControlAt ? "not_scheduled" : daysRemaining !== null && daysRemaining < 0 ? "overdue" : daysRemaining !== null && daysRemaining <= Number(detail.asset.reminderDaysBefore || 30) ? "due_soon" : nextIntervention ? "scheduled" : "valid";
   return <div className="asset-overview-grid">
     <section className="asset-card asset-position"><CardTitle title="Position" /><div>{detail.asset.latitude && detail.asset.longitude ? <><span className="map-pin">⌖</span><h3>{detail.asset.latitude}, {detail.asset.longitude}</h3><a href={`https://www.google.com/maps?q=${detail.asset.latitude},${detail.asset.longitude}`} target="_blank">Ouvrir la carte</a></> : <Empty icon="⌖" title="Position non disponible" text="Elle peut être renseignée lors d’une inspection ou depuis la fiche Détails." />}</div></section>
-    <section className="asset-card"><CardTitle title="État opérationnel" /><div className="asset-health"><Status value={detail.asset.status} /><Status value={detail.asset.complianceStatus} /><p>Prochain contrôle : <b>{date(detail.asset.nextControlAt || detail.asset.nextMaintenance)}</b></p><a href={`/api/erp/assets/${detail.asset.id}/macaron`} target="_blank">Télécharger le macaron QR</a></div></section>
+    <section className="asset-card"><CardTitle title="Conformité & prochaine échéance" /><div className="asset-health"><div className="asset-health-statuses"><Status value={detail.asset.status} /><Status value={detail.asset.complianceStatus} /><Status value={scheduleStatus} /></div><p>Prochain contrôle : <b>{date(detail.asset.nextControlAt || detail.asset.nextMaintenance)}</b>{daysRemaining !== null && <small>{daysRemaining < 0 ? ` · ${Math.abs(daysRemaining)} jour(s) de retard` : ` · dans ${daysRemaining} jour(s)`}</small>}</p>{nextIntervention ? <p>Intervention automatique : <b>#{nextIntervention.id} · {date(nextIntervention.scheduledAt)}</b></p> : detail.asset.regulatoryRequired && <p><b>Intervention à générer</b></p>}<p>Reprogrammation : <b>{detail.asset.autoReschedule ? "Automatique" : "Désactivée"}</b> · alerte J-{String(detail.asset.reminderDaysBefore || 30)}</p><a href={`/api/erp/assets/${detail.asset.id}/macaron`} target="_blank">Télécharger le macaron QR</a></div></section>
     <section className="asset-card"><CardTitle title="Activité" action="Voir tout" onAction={() => change("activity")} /><div className="asset-mini-tabs"><b>À faire · {openActions.length}</b><span>Terminé · {detail.actions.length - openActions.length}</span></div>{openActions.length ? openActions.slice(0, 3).map((action) => <article className="asset-mini-row" key={action.id}><span>!</span><div><b>{String(action.title)}</b><small>{date(action.dueDate)}</small></div><button onClick={() => void mutate({ action: "completeAction", actionId: action.id })}>Terminer</button></article>) : <Empty icon="✓" title="Aucune action en attente" text="Les inspections et plans préventifs alimentent cette liste." />}</section>
     <section className="asset-card"><CardTitle title="Images" action="Voir tout" onAction={() => change("images")} />{images.length ? <div className="asset-image-preview">{images.slice(0, 4).map((file) => <img key={file.id} src={String(file.url)} alt={String(file.filename)} />)}</div> : <Empty icon="▧" title="Aucune image" text="Documentez l’état de l’actif au fil du temps." action="Ajouter" onAction={() => change("images")} />}</section>
     <section className="asset-card"><CardTitle title="Documents" action="Voir tout" onAction={() => change("documents")} />{documents.length ? documents.slice(0, 4).map((file) => <a className="asset-file-row" key={file.id} href={String(file.url)} target="_blank"><span>▤</span><b>{String(file.filename)}</b><small>{Math.round(Number(file.size) / 1024)} Ko</small></a>) : <Empty icon="▤" title="Aucun document" text="Ajoutez notices, contrats et certificats de conformité." action="Ajouter" onAction={() => change("documents")} />}</section>
@@ -340,7 +378,7 @@ function Details({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Re
   const customFields = (() => { try { return JSON.parse(detail.assetType?.fieldsJson || "[]") as string[]; } catch { return []; } })();
   const attributes = (() => { try { return JSON.parse(String(asset.attributesJson || "{}")) as Record<string, string>; } catch { return {}; } })();
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const attr = Object.fromEntries(customFields.map((field) => [field, form.get(`attr-${field}`) || ""])); await mutate({ action: "updateAsset", ...Object.fromEntries(form.entries()), attributes: attr }); }
-  return <form className="asset-detail-form" onSubmit={submit}><div className="asset-section-head"><div><small>CARACTÉRISTIQUES</small><h2>Détails de l’actif</h2></div><button className="asset-primary">Enregistrer les modifications</button></div><div className="asset-detail-grid"><section className="asset-card"><CardTitle title="Résumé" /><label>ID unique<input name="uniqueCode" defaultValue={asset.uniqueCode} required /></label><label>Nom affiché<input name="name" defaultValue={asset.name} required /></label><label>Statut<select name="status" defaultValue={asset.status}><option value="operational">Opérationnel</option><option value="maintenance">En maintenance</option><option value="attention">À surveiller</option><option value="out_of_service">Hors service</option><option value="archived">Archivé</option></select></label><label>Localisation<input name="location" defaultValue={asset.location} /></label><label>Description<textarea name="description" rows={4} defaultValue={String(asset.description || "")} /></label></section><section className="asset-card"><CardTitle title="Technique" /><label>Fabricant<input name="manufacturer" defaultValue={asset.manufacturer} /></label><label>Modèle<input name="model" defaultValue={asset.model} /></label><label>Numéro de série<input name="serialNumber" defaultValue={asset.serialNumber} /></label><label>Fournisseur<input name="supplierName" defaultValue={String(asset.supplierName || "")} /></label><div className="asset-form-row"><label>Latitude<input name="latitude" defaultValue={String(asset.latitude || "")} /></label><label>Longitude<input name="longitude" defaultValue={String(asset.longitude || "")} /></label></div></section><section className="asset-card"><CardTitle title="Acquisition" /><label>Date d’acquisition<input type="date" name="acquisitionDate" defaultValue={String(asset.acquisitionDate || "").slice(0, 10)} /></label><label>Mise en service<input type="date" name="commissioningDate" defaultValue={String(asset.commissioningDate || "").slice(0, 10)} /></label><label>Fin de garantie<input type="date" name="warrantyExpiresAt" defaultValue={String(asset.warrantyExpiresAt || "").slice(0, 10)} /></label><label>Prix d’achat (FCFA)<input type="number" name="purchasePriceXof" defaultValue={Number(asset.purchasePriceXof || 0)} /></label></section><section className="asset-card"><CardTitle title={detail.assetType?.name || "Données spécifiques"} />{customFields.map((field) => <label key={field}>{field}<input name={`attr-${field}`} defaultValue={attributes[field] || ""} placeholder="— Non défini" /></label>)}{!customFields.length && <Empty icon="⚙" title="Aucun champ spécifique" text="Ajoutez des champs depuis Paramètres > Types d’actif." />}</section></div></form>;
+  return <form className="asset-detail-form" onSubmit={submit}><div className="asset-section-head"><div><small>CARACTÉRISTIQUES</small><h2>Détails de l’actif</h2></div><button className="asset-primary">Enregistrer les modifications</button></div><div className="asset-detail-grid"><section className="asset-card"><CardTitle title="Résumé" /><label>ID unique<input name="uniqueCode" defaultValue={asset.uniqueCode} required /></label><label>Nom affiché<input name="name" defaultValue={asset.name} required /></label><label>Statut<select name="status" defaultValue={asset.status}><option value="operational">Opérationnel</option><option value="maintenance">En maintenance</option><option value="attention">À surveiller</option><option value="out_of_service">Hors service</option><option value="archived">Archivé</option></select></label><label>Localisation<input name="location" defaultValue={asset.location} /></label><label>Description<textarea name="description" rows={4} defaultValue={String(asset.description || "")} /></label></section><section className="asset-card"><CardTitle title="Technique" /><label>Fabricant<input name="manufacturer" defaultValue={asset.manufacturer} /></label><label>Modèle<input name="model" defaultValue={asset.model} /></label><label>Numéro de série<input name="serialNumber" defaultValue={asset.serialNumber} /></label><label>Fournisseur<input name="supplierName" defaultValue={String(asset.supplierName || "")} /></label><div className="asset-form-row"><label>Latitude<input name="latitude" defaultValue={String(asset.latitude || "")} /></label><label>Longitude<input name="longitude" defaultValue={String(asset.longitude || "")} /></label></div></section><section className="asset-card"><CardTitle title="Acquisition" /><label>Date d’acquisition<input type="date" name="acquisitionDate" defaultValue={String(asset.acquisitionDate || "").slice(0, 10)} /></label><label>Mise en service<input type="date" name="commissioningDate" defaultValue={String(asset.commissioningDate || "").slice(0, 10)} /></label><label>Fin de garantie<input type="date" name="warrantyExpiresAt" defaultValue={String(asset.warrantyExpiresAt || "").slice(0, 10)} /></label><label>Prix d’achat (FCFA)<input type="number" name="purchasePriceXof" defaultValue={Number(asset.purchasePriceXof || 0)} /></label></section><section className="asset-card regulatory-settings"><CardTitle title="Contrôle réglementaire" /><label>Équipement soumis à contrôle<select name="regulatoryRequired" defaultValue={String(Boolean(asset.regulatoryRequired))}><option value="true">Oui · obligatoire</option><option value="false">Non</option></select></label><label>Reprogrammation après contrôle<select name="autoReschedule" defaultValue={String(Boolean(asset.autoReschedule))}><option value="true">Automatique</option><option value="false">Désactivée</option></select></label><div className="asset-form-row"><label>Périodicité (mois)<input type="number" min="1" max="60" name="controlFrequencyMonths" defaultValue={Number(asset.controlFrequencyMonths || 12)} /></label><label>Alerte avant échéance (jours)<input type="number" min="1" max="180" name="reminderDaysBefore" defaultValue={Number(asset.reminderDaysBefore || 30)} /></label></div><label>Prochaine échéance<input type="date" name="nextControlAt" defaultValue={String(asset.nextControlAt || "").slice(0, 10)} /></label><p>À la clôture d’une checklist, la date, le plan, l’action, l’intervention suivante et les notifications sont synchronisés automatiquement.</p></section><section className="asset-card"><CardTitle title={detail.assetType?.name || "Données spécifiques"} />{customFields.map((field) => <label key={field}>{field}<input name={`attr-${field}`} defaultValue={attributes[field] || ""} placeholder="— Non défini" /></label>)}{!customFields.length && <Empty icon="⚙" title="Aucun champ spécifique" text="Ajoutez des champs depuis Paramètres > Types d’actif." />}</section></div></form>;
 }
 
 function Files({ detail, purpose, load }: { detail: AssetDetail; purpose: "document" | "image"; load: () => Promise<void> }) {

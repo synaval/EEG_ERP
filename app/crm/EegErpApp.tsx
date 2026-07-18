@@ -333,6 +333,7 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
     ],
     maintenance: [
       { id: "overview", label: "Actifs", count: s.assets.length },
+      { id: "schedule", label: "Échéancier réglementaire" },
       { id: "actions", label: "Actions" },
       { id: "inspections", label: "Inspections" },
       { id: "plans", label: "Plans préventifs" },
@@ -3160,7 +3161,7 @@ function InspectionChecklist({
     const body = await response.json();
     onNotice(
       response.ok
-        ? `Contrôle clôturé et verrouillé · verdict ${label(body.verdict)} · prochaine échéance ${String(body.nextDueDate).slice(0, 10)}.`
+        ? `Contrôle clôturé et verrouillé · verdict ${label(body.verdict)} · prochaine échéance ${String(body.nextDueDate).slice(0, 10)} · intervention #${body.nextIntervention?.id || "créée"} automatiquement reprogrammée.`
         : body.error || "Clôture impossible",
     );
     if (response.ok) {
@@ -4179,6 +4180,14 @@ function formConfigs(s: Store): Record<string, FormConfig> {
           ["preventive", "Préventif"],
           ["condition-based", "Conditionnel"],
         ]),
+        select("regulatoryRequired", "Soumis à contrôle obligatoire", [
+          ["true", "Oui · échéancier réglementaire"],
+          ["false", "Non"],
+        ]),
+        select("autoReschedule", "Reprogrammation automatique", [
+          ["true", "Activée"],
+          ["false", "Désactivée"],
+        ]),
         select("controlFamily", "Famille de contrôle", [
           ["vgp_lifting", "VGP levage & manutention"],
           ["vgp_pressure", "VGP équipements sous pression"],
@@ -4191,6 +4200,14 @@ function formConfigs(s: Store): Record<string, FormConfig> {
           false,
           "",
           "12",
+        ),
+        f(
+          "reminderDaysBefore",
+          "Alerte avant échéance (jours)",
+          "number",
+          false,
+          "",
+          "30",
         ),
         f("nextMaintenance", "Prochaine maintenance", "date"),
       ],

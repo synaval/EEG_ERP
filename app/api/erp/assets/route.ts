@@ -14,9 +14,15 @@ import {
   companies,
   inspectionRuns,
   inspectionTemplates,
+  interventions,
   maintenanceAssets,
+  notifications,
 } from "../../../../db/schema";
 import { canAccessEntity } from "../../../../lib/entity-access";
+import {
+  initializeRegulatoryAsset,
+  regulatoryScheduleStatus,
+} from "../../../../lib/regulatory-scheduling";
 import {
   canAccessCompany,
   companyIdsFor,
@@ -31,6 +37,10 @@ const clean = (value: unknown, max = 500) =>
 const integer = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
 const oneOf = (value: unknown, values: string[], fallback: string) =>
   values.includes(String(value)) ? String(value) : fallback;
+const boolean = (value: unknown, fallback = false) => {
+  if (value === undefined || value === null || value === "") return fallback;
+  return value === true || ["true", "1", "yes", "oui"].includes(String(value).toLowerCase());
+};
 const isoDate = (value: unknown) => clean(value, 30).slice(0, 10);
 const assetCode = () =>
   `AST-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`;
@@ -70,7 +80,7 @@ export async function GET(request: Request) {
       .where(eq(maintenanceAssets.id, assetId))
       .limit(1);
     if (!asset) return error("Actif introuvable", 404);
-    const [type, client, site, actions, observations, plans, usage, inspections, files, auditRows] =
+    const [type, client, site, actions, observations, plans, usage, inspections, upcomingInterventions, files, auditRows] =
       await Promise.all([
         asset.assetTypeId
           ? db.select().from(assetTypes).where(eq(assetTypes.id, asset.assetTypeId)).limit(1)
@@ -89,10 +99,14 @@ export async function GET(request: Request) {
           .where(eq(inspectionRuns.assetId, assetId))
           .orderBy(desc(inspectionRuns.id))
           .limit(50),
+        db.select().from(interventions)
+          .where(and(eq(interventions.assetId, assetId), eq(interventions.autoScheduled, true)))
+          .orderBy(interventions.scheduledAt),
         db.select().from(attachments).where(and(eq(attachments.entityType, "asset"), eq(attachments.entityId, assetId))).orderBy(desc(attachments.id)),
         db.select().from(auditEvents).where(and(eq(auditEvents.entityType, "asset"), eq(auditEvents.entityId, assetId))).orderBy(desc(auditEvents.id)).limit(100),
       ]);
     return Response.json({
+      serverNow: new Date().toISOString(),
       asset,
       assetType: type[0] || null,
       client: client[0] || null,
@@ -102,6 +116,7 @@ export async function GET(request: Request) {
       plans,
       usage,
       inspections: inspections.map((entry) => ({ ...entry.run, templateName: entry.templateName })),
+      upcomingInterventions: upcomingInterventions.filter((row) => !["completed", "cancelled"].includes(row.status)),
       attachments: files.map((file) => ({ ...file, url: `/api/erp/files/${file.id}` })),
       auditEvents: auditRows,
     });
@@ -120,7 +135,7 @@ export async function GET(request: Request) {
     .orderBy(desc(maintenanceAssets.id));
   const ids = assets.map((asset) => asset.id);
   const cutoff = new Date(Date.now() - 30 * 86_400_000).toISOString();
-  const [types, templates, typeLinks, companyRows, siteRows, actionRows, inspectionRows, planRows] =
+  const [types, templates, typeLinks, companyRows, siteRows, actionRows, inspectionRows, planRows, scheduledRows] =
     await Promise.all([
       db.select().from(assetTypes).where(typeFilter).orderBy(assetTypes.name),
       db.select().from(inspectionTemplates).where(eq(inspectionTemplates.active, true)).orderBy(inspectionTemplates.name),
@@ -140,10 +155,45 @@ export async function GET(request: Request) {
       ids.length
         ? db.select().from(assetMaintenancePlans).where(inArray(assetMaintenancePlans.assetId, ids)).orderBy(desc(assetMaintenancePlans.id))
         : Promise.resolve([]),
+      ids.length
+        ? db.select().from(interventions).where(and(inArray(interventions.assetId, ids), eq(interventions.autoScheduled, true))).orderBy(interventions.scheduledAt)
+        : Promise.resolve([]),
     ]);
   const visibleTypeIds = new Set(types.map((type) => type.id));
+  const activeSchedules = scheduledRows.filter((row) => !["completed", "cancelled"].includes(row.status));
+  const scheduleByAsset = new Map<number, (typeof activeSchedules)[number]>();
+  activeSchedules.forEach((row) => {
+    if (row.assetId && !scheduleByAsset.has(row.assetId)) scheduleByAsset.set(row.assetId, row);
+  });
+  const enrichedAssets = assets.map((asset) => {
+    const nextIntervention = scheduleByAsset.get(asset.id) || null;
+    const due = asset.nextControlAt ? new Date(asset.nextControlAt).getTime() : NaN;
+    return {
+      ...asset,
+      scheduleStatus: asset.regulatoryRequired
+        ? regulatoryScheduleStatus(asset.nextControlAt, Boolean(nextIntervention), asset.reminderDaysBefore)
+        : "not_required",
+      daysRemaining: Number.isFinite(due) ? Math.ceil((due - Date.now()) / 86_400_000) : null,
+      nextInterventionId: nextIntervention?.id || null,
+      nextInterventionAt: nextIntervention?.scheduledAt || "",
+      nextInterventionStatus: nextIntervention?.status || "",
+    };
+  });
+  const regulatoryAssets = enrichedAssets.filter((asset) => asset.regulatoryRequired);
+  for (const asset of regulatoryAssets.filter((row) => ["due_soon", "overdue"].includes(row.scheduleStatus))) {
+    const statusLabel = asset.scheduleStatus === "overdue" ? "en retard" : "bientôt à échéance";
+    await db.insert(notifications).values({
+      userEmail: session.user.email.toLowerCase(),
+      title: asset.scheduleStatus === "overdue" ? "Contrôle réglementaire en retard" : "Contrôle réglementaire bientôt dû",
+      message: `${asset.name} · ${statusLabel} · ${asset.nextControlAt.slice(0, 10)}`,
+      type: asset.scheduleStatus === "overdue" ? "critical" : "warning",
+      entityType: "asset",
+      entityId: asset.id,
+      dedupeKey: `regulatory-alert:${asset.id}:${asset.scheduleStatus}:${asset.nextControlAt.slice(0, 10)}:${session.user.email.toLowerCase()}`,
+    }).onConflictDoNothing();
+  }
   return Response.json({
-    assets,
+    assets: enrichedAssets,
     assetTypes: types,
     templates,
     typeTemplateLinks: typeLinks.filter((link) => visibleTypeIds.has(link.assetTypeId)),
@@ -152,10 +202,15 @@ export async function GET(request: Request) {
     actions: actionRows,
     inspections: inspectionRows,
     plans: planRows,
+    schedule: regulatoryAssets,
     kpis: {
       totalAssets: assets.length,
       openActions: actionRows.filter((action) => action.status !== "completed").length,
       inspections30d: inspectionRows.length,
+      regulatoryAssets: regulatoryAssets.length,
+      dueSoonControls: regulatoryAssets.filter((asset) => asset.scheduleStatus === "due_soon").length,
+      overdueControls: regulatoryAssets.filter((asset) => asset.scheduleStatus === "overdue").length,
+      autoScheduledControls: regulatoryAssets.filter((asset) => asset.nextInterventionId).length,
     },
     onboarding: {
       types: types.length > 0,
@@ -215,11 +270,22 @@ export async function POST(request: Request) {
       if (!site || site.companyId !== client.companyId) return error("Le site ne correspond pas à l’entreprise");
     }
     let typeName = clean(payload.assetType, 80) || "equipment";
+    let inferredRegulatory = false;
     if (assetTypeId) {
       const [type] = await db.select().from(assetTypes).where(eq(assetTypes.id, assetTypeId)).limit(1);
       if (!type || type.companyId !== client.companyId) return error("Type d’actif invalide");
       typeName = type.name;
+      const [requiredTemplate] = await db
+        .select({ id: assetTypeTemplateLinks.id })
+        .from(assetTypeTemplateLinks)
+        .where(and(eq(assetTypeTemplateLinks.assetTypeId, assetTypeId), eq(assetTypeTemplateLinks.required, true)))
+        .limit(1);
+      inferredRegulatory = Boolean(requiredTemplate);
     }
+    const regulatoryRequired = boolean(payload.regulatoryRequired, inferredRegulatory);
+    const autoReschedule = boolean(payload.autoReschedule, true);
+    const controlFrequencyMonths = Math.min(60, Math.max(1, integer(payload.controlFrequencyMonths) || 12));
+    const requestedDueDate = isoDate(payload.nextControlAt || payload.nextMaintenance);
     const [row] = await db.insert(maintenanceAssets).values({
       clientId,
       companyId: client.companyId,
@@ -233,8 +299,15 @@ export async function POST(request: Request) {
       serialNumber: clean(payload.serialNumber, 100),
       location: clean(payload.location, 200),
       status: oneOf(payload.status, ["operational", "maintenance", "attention", "out_of_service", "archived"], "operational"),
+      maintenancePlan: regulatoryRequired ? "regulatory" : "preventive",
+      controlFrequencyMonths,
+      regulatoryRequired,
+      autoReschedule,
+      reminderDaysBefore: Math.min(180, Math.max(1, integer(payload.reminderDaysBefore) || 30)),
+      nextControlAt: requestedDueDate,
       qrToken: crypto.randomUUID().replaceAll("-", ""),
     }).returning();
+    await initializeRegulatoryAsset(db, row, session.user.email, requestedDueDate);
     await audit(row.id, "created", session, { source: "asset_management" });
     return Response.json({ row }, { status: 201 });
   }
@@ -264,7 +337,15 @@ export async function POST(request: Request) {
       longitude: clean(payload.longitude, 30),
       attributesJson: JSON.stringify(fields),
       status: oneOf(payload.status, ["operational", "maintenance", "attention", "out_of_service", "archived"], current.status),
+      regulatoryRequired: boolean(payload.regulatoryRequired, current.regulatoryRequired),
+      autoReschedule: boolean(payload.autoReschedule, current.autoReschedule),
+      controlFrequencyMonths: Math.min(60, Math.max(1, integer(payload.controlFrequencyMonths) || current.controlFrequencyMonths || 12)),
+      reminderDaysBefore: Math.min(180, Math.max(1, integer(payload.reminderDaysBefore) || current.reminderDaysBefore || 30)),
+      nextControlAt: isoDate(payload.nextControlAt) || current.nextControlAt,
     }).where(eq(maintenanceAssets.id, assetId));
+    const [updated] = await db.select().from(maintenanceAssets).where(eq(maintenanceAssets.id, assetId)).limit(1);
+    if (updated?.regulatoryRequired && updated.autoReschedule)
+      await initializeRegulatoryAsset(db, updated, session.user.email, updated.nextControlAt);
     await audit(assetId, "updated", session, { fields: Object.keys(payload) });
     return Response.json({ ok: true });
   }

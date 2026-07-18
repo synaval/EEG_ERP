@@ -39,6 +39,7 @@ import {
   workOrders,
 } from "../../../db/schema";
 import { getErpSession } from "../../crm/auth";
+import { initializeRegulatoryAsset } from "../../../lib/regulatory-scheduling";
 
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
@@ -52,6 +53,10 @@ const ref = (prefix: string) =>
   `${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`;
 const allowed = (value: unknown, values: string[], fallback: string) =>
   values.includes(String(value)) ? String(value) : fallback;
+const boolean = (value: unknown, fallback = false) => {
+  if (value === undefined || value === null || value === "") return fallback;
+  return value === true || ["true", "1", "yes", "oui"].includes(String(value).toLowerCase());
+};
 type Cursor = Record<string, number>;
 
 function parseCursor(value: string): Cursor {
@@ -1079,6 +1084,10 @@ export async function POST(request: Request) {
       if (!site || site.companyId !== client.companyId)
         return error("Le site ne correspond pas à l’entreprise du client");
     }
+    const maintenancePlan = clean(payload.maintenancePlan, 60) || "preventive";
+    const regulatoryRequired = boolean(payload.regulatoryRequired, maintenancePlan === "regulatory");
+    const autoReschedule = boolean(payload.autoReschedule, true);
+    const requestedDueDate = clean(payload.nextMaintenance, 20);
     const [row] = await db
       .insert(maintenanceAssets)
       .values({
@@ -1098,16 +1107,21 @@ export async function POST(request: Request) {
         supplierName: clean(payload.supplierName, 160),
         acquisitionDate: clean(payload.acquisitionDate, 20),
         commissioningDate: clean(payload.commissioningDate, 20),
-        maintenancePlan: clean(payload.maintenancePlan, 60) || "preventive",
+        maintenancePlan: regulatoryRequired ? "regulatory" : maintenancePlan,
         controlFamily: clean(payload.controlFamily, 80) || "vgp_lifting",
         controlFrequencyMonths: Math.min(
           60,
           Math.max(1, integer(payload.controlFrequencyMonths) || 12),
         ),
-        nextMaintenance: clean(payload.nextMaintenance, 20),
+        regulatoryRequired,
+        autoReschedule,
+        reminderDaysBefore: Math.min(180, Math.max(1, integer(payload.reminderDaysBefore) || 30)),
+        nextMaintenance: requestedDueDate,
+        nextControlAt: requestedDueDate,
         qrToken: crypto.randomUUID().replaceAll("-", ""),
       })
       .returning();
+    await initializeRegulatoryAsset(db, row, user.email, requestedDueDate);
     await db
       .insert(auditEvents)
       .values({

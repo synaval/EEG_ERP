@@ -1,12 +1,14 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "../../../../../db";
 import {
   assetTypes,
+  assetTypeTemplateLinks,
   auditEvents,
   clientSites,
   clients,
   maintenanceAssets,
 } from "../../../../../db/schema";
+import { initializeRegulatoryAsset } from "../../../../../lib/regulatory-scheduling";
 import { canAccessCompany, getErpSession } from "../../../../crm/auth";
 
 const error = (message: string, status = 400) =>
@@ -68,10 +70,17 @@ export async function POST(request: Request) {
     if (!site || site.companyId !== companyId) return error("Le site ne correspond pas à l’entreprise");
   }
   let typeName = "Équipement";
+  let inferredRegulatory = false;
   if (assetTypeId) {
     const [type] = await db.select().from(assetTypes).where(eq(assetTypes.id, assetTypeId)).limit(1);
     if (!type || type.companyId !== companyId) return error("Type d’actif invalide");
     typeName = type.name;
+    const [requiredTemplate] = await db
+      .select({ id: assetTypeTemplateLinks.id })
+      .from(assetTypeTemplateLinks)
+      .where(and(eq(assetTypeTemplateLinks.assetTypeId, assetTypeId), eq(assetTypeTemplateLinks.required, true)))
+      .limit(1);
+    inferredRegulatory = Boolean(requiredTemplate);
   }
 
   const rows = parseCsv(await file.text());
@@ -87,6 +96,9 @@ export async function POST(request: Request) {
       continue;
     }
     const uniqueCode = clean(values.code || values.uniquecode || values.idunique, 80) || `AST-${new Date().getFullYear()}-${String(Date.now() + row.line).slice(-7)}`;
+    const regulatoryRequired = inferredRegulatory || ["oui", "yes", "true", "1"].includes(String(values.reglementaire || values.soumiscontrole || "").toLowerCase());
+    const frequency = Math.min(60, Math.max(1, Number(values.periodicitemois || values.frequence || 12) || 12));
+    const nextControlAt = clean(values.prochaincontrole || values.prochaineecheance, 20);
     try {
       const [asset] = await db.insert(maintenanceAssets).values({
         clientId,
@@ -101,8 +113,15 @@ export async function POST(request: Request) {
         serialNumber: clean(values.serialnumber || values.numerodeserie || values.serie, 100),
         location: clean(values.location || values.localisation || values.emplacement, 200),
         status: ["operational", "maintenance", "attention", "out_of_service"].includes(values.status) ? values.status : "operational",
+        maintenancePlan: regulatoryRequired ? "regulatory" : "preventive",
+        regulatoryRequired,
+        autoReschedule: true,
+        controlFrequencyMonths: frequency,
+        reminderDaysBefore: Math.min(180, Math.max(1, Number(values.alertejours || 30) || 30)),
+        nextControlAt,
         qrToken: crypto.randomUUID().replaceAll("-", ""),
       }).returning();
+      await initializeRegulatoryAsset(db, asset, session.user.email, nextControlAt);
       created.push(asset.id);
     } catch {
       errors.push({ line: row.line, message: `Code « ${uniqueCode} » déjà utilisé ou ligne invalide` });

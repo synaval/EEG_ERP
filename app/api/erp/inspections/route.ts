@@ -10,10 +10,14 @@ import {
   maintenanceAssets,
 } from "../../../../db/schema";
 import { canAccessEntity } from "../../../../lib/entity-access";
+import {
+  addMonths,
+  ensureRegulatorySchedule,
+} from "../../../../lib/regulatory-scheduling";
 import { getErpSession } from "../../../crm/auth";
 
 const error = (message: string, status = 400) =>
-  Response.json({ error }, { status });
+  Response.json({ error: message }, { status });
 const clean = (value: unknown, max = 500) =>
   String(value || "")
     .trim()
@@ -209,12 +213,6 @@ async function seedTemplates() {
   }
 }
 
-const addMonths = (iso: string, months: number) => {
-  const date = new Date(iso);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  return date.toISOString();
-};
-
 export async function GET(request: Request) {
   const session = await getErpSession();
   if (!session) return error("Accès refusé", 403);
@@ -404,11 +402,19 @@ export async function POST(request: Request) {
       : anyFailure
         ? "reservations"
         : "conform";
-    const [template] = await db
-      .select()
-      .from(inspectionTemplates)
-      .where(eq(inspectionTemplates.id, run.templateId))
-      .limit(1);
+    const [[template], [asset]] = await Promise.all([
+      db
+        .select()
+        .from(inspectionTemplates)
+        .where(eq(inspectionTemplates.id, run.templateId))
+        .limit(1),
+      db
+        .select()
+        .from(maintenanceAssets)
+        .where(eq(maintenanceAssets.id, run.assetId))
+        .limit(1),
+    ]);
+    if (!asset) return error("Équipement introuvable", 404);
     const completedAt = new Date().toISOString();
     const nextDueDate =
       verdict === "non_compliant"
@@ -465,7 +471,24 @@ export async function POST(request: Request) {
         actor: user.email.toLowerCase(),
         metadataJson: JSON.stringify({ verdict, nextDueDate, reportHash }),
       });
-    return Response.json({ ok: true, verdict, nextDueDate, reportHash });
+    const nextIntervention = await ensureRegulatorySchedule(db, asset, {
+      actorEmail: user.email,
+      nextDueDate,
+      validityMonths: template?.validityMonths || asset.controlFrequencyMonths || 12,
+      templateId: run.templateId,
+      recurrenceKey: `inspection:${runId}`,
+      origin: "inspection_completed",
+      sourceInspectionRunId: runId,
+      verdict,
+      currentInterventionId: run.interventionId,
+    });
+    return Response.json({
+      ok: true,
+      verdict,
+      nextDueDate,
+      reportHash,
+      nextIntervention,
+    });
   }
   return error("Action non prise en charge", 404);
 }
