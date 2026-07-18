@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const companies = sqliteTable("companies", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -66,13 +66,42 @@ export const documents = sqliteTable("documents", {
   number: text("number").notNull().unique(),
   title: text("title").notNull(),
   status: text("status").notNull().default("draft"),
+  subtotalXof: integer("subtotal_xof").notNull().default(0),
+  vatXof: integer("vat_xof").notNull().default(0),
   totalXof: integer("total_xof").notNull().default(0),
   depositPercent: integer("deposit_percent").notNull().default(50),
   dueDate: text("due_date").notNull().default(""),
   notes: text("notes").notNull().default(""),
+  decidedAt: text("decided_at").notNull().default(""),
+  rejectionReason: text("rejection_reason").notNull().default(""),
   paymentToken: text("payment_token").notNull().unique(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const documentLines = sqliteTable("document_lines", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  documentId: integer("document_id").notNull().references(() => documents.id),
+  description: text("description").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  unit: text("unit").notNull().default("u"),
+  unitPriceXof: integer("unit_price_xof").notNull().default(0),
+  vatRate: integer("vat_rate").notNull().default(18),
+  lineTotalXof: integer("line_total_xof").notNull().default(0),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const quoteDecisions = sqliteTable("quote_decisions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  documentId: integer("document_id").notNull().references(() => documents.id),
+  decision: text("decision").notNull(),
+  signerName: text("signer_name").notNull().default(""),
+  signerEmail: text("signer_email").notNull().default(""),
+  comment: text("comment").notNull().default(""),
+  signatureObjectKey: text("signature_object_key").notNull().default(""),
+  decidedAt: text("decided_at").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("quote_decisions_document_idx").on(table.documentId)]);
 
 export const payments = sqliteTable("payments", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -119,6 +148,7 @@ export const interventions = sqliteTable("interventions", {
   clientId: integer("client_id").notNull().references(() => clients.id),
   siteId: integer("site_id").references(() => clientSites.id),
   projectId: integer("project_id").references(() => projects.id),
+  assetId: integer("asset_id"),
   title: text("title").notNull(),
   interventionType: text("intervention_type").notNull().default("corrective"),
   status: text("status").notNull().default("planned"),
@@ -141,12 +171,79 @@ export const maintenanceAssets = sqliteTable("maintenance_assets", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   clientId: integer("client_id").notNull().references(() => clients.id),
   name: text("name").notNull(),
+  assetType: text("asset_type").notNull().default("equipment"),
+  manufacturer: text("manufacturer").notNull().default(""),
+  model: text("model").notNull().default(""),
   serialNumber: text("serial_number").notNull().default(""),
   location: text("location").notNull().default(""),
   maintenancePlan: text("maintenance_plan").notNull().default("preventive"),
   lastMaintenance: text("last_maintenance").notNull().default(""),
   nextMaintenance: text("next_maintenance").notNull().default(""),
   status: text("status").notNull().default("operational"),
+  controlFamily: text("control_family").notNull().default("vgp_lifting"),
+  controlFrequencyMonths: integer("control_frequency_months").notNull().default(12),
+  lastControlAt: text("last_control_at").notNull().default(""),
+  nextControlAt: text("next_control_at").notNull().default(""),
+  complianceStatus: text("compliance_status").notNull().default("unknown"),
+  qrToken: text("qr_token").unique(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const inspectionTemplates = sqliteTable("inspection_templates", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  code: text("code").notNull().unique(),
+  category: text("category").notNull().default("vgp"),
+  validityMonths: integer("validity_months").notNull().default(12),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const inspectionTemplateItems = sqliteTable("inspection_template_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  templateId: integer("template_id").notNull().references(() => inspectionTemplates.id),
+  code: text("code").notNull(),
+  section: text("section").notNull().default("Contrôles"),
+  label: text("label").notNull(),
+  description: text("description").notNull().default(""),
+  critical: integer("critical", { mode: "boolean" }).notNull().default(false),
+  required: integer("required", { mode: "boolean" }).notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const inspectionRuns = sqliteTable("inspection_runs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  interventionId: integer("intervention_id").notNull().references(() => interventions.id),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  templateId: integer("template_id").notNull().references(() => inspectionTemplates.id),
+  status: text("status").notNull().default("in_progress"),
+  verdict: text("verdict").notNull().default("pending"),
+  inspectorName: text("inspector_name").notNull().default(""),
+  startedAt: text("started_at").notNull(),
+  completedAt: text("completed_at").notNull().default(""),
+  nextDueDate: text("next_due_date").notNull().default(""),
+  reportHash: text("report_hash").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const inspectionResponses = sqliteTable("inspection_responses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  runId: integer("run_id").notNull().references(() => inspectionRuns.id),
+  itemId: integer("item_id").notNull().references(() => inspectionTemplateItems.id),
+  result: text("result").notNull(),
+  observation: text("observation").notNull().default(""),
+  evidenceAttachmentId: integer("evidence_attachment_id"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("inspection_response_run_item_idx").on(table.runId, table.itemId)]);
+
+export const auditEvents = sqliteTable("audit_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  entityType: text("entity_type").notNull(),
+  entityId: integer("entity_id").notNull(),
+  action: text("action").notNull(),
+  actor: text("actor").notNull(),
+  metadataJson: text("metadata_json").notNull().default("{}"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 

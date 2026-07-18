@@ -1,318 +1,5031 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, PointerEvent as ReactPointerEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushOperations, queueOperation, queuedOperations } from "../../lib/offline";
+import {
+  FormEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  flushOperations,
+  queueOperation,
+  queuedOperations,
+} from "../../lib/offline";
 
-type Client = { id:number; companyId:number|null; name:string; company:string; jobTitle:string; email:string; secondaryEmail:string; phone:string; status:string };
-type Deal = { id:number; clientId:number; title:string; stage:string; valueXof:number; nextAction:string };
-type Document = { id:number; companyId:number|null; clientId:number; kind:string; number:string; title:string; status:string; totalXof:number; depositPercent:number; paymentToken:string };
-type Project = { id:number; companyId:number|null; clientId:number; name:string; status:string; progress:number; budgetXof:number; costXof:number; manager:string; deadline:string };
-type Store = {
-  companies:Row[]; clients:Client[]; clientSites:Row[]; deals:Deal[]; documents:Document[]; payments:Row[]; quoteRequests:Row[];
-  projects:Project[]; tasks:Row[]; interventions:Row[]; assets:Row[]; inventory:Row[];
-  tickets:Row[]; hseEvents:Row[]; suppliers:Row[]; salesOrders:Row[]; purchaseOrders:Row[];
-  employees:Row[]; leaveRequests:Row[]; timeEntries:Row[]; qualityRecords:Row[];
-  fleetVehicles:Row[]; expenses:Row[]; workOrders:Row[];
-  ledgerAccounts:Row[]; journalEntries:Row[]; journalLines:Row[]; interventionDocuments:Row[];
-  syncConnectors:Row[]; syncRuns:Row[]; exportJobs:Row[];
+type Client = {
+  id: number;
+  companyId: number | null;
+  name: string;
+  company: string;
+  jobTitle: string;
+  email: string;
+  secondaryEmail: string;
+  phone: string;
+  status: string;
 };
-type Row = Record<string, string | number | null> & { id:number };
+type Deal = {
+  id: number;
+  clientId: number;
+  title: string;
+  stage: string;
+  valueXof: number;
+  nextAction: string;
+};
+type Document = {
+  id: number;
+  companyId: number | null;
+  clientId: number;
+  kind: string;
+  number: string;
+  title: string;
+  status: string;
+  subtotalXof: number;
+  vatXof: number;
+  totalXof: number;
+  depositPercent: number;
+  dueDate: string;
+  notes: string;
+  paymentToken: string;
+  decidedAt: string;
+  rejectionReason: string;
+};
+type Project = {
+  id: number;
+  companyId: number | null;
+  clientId: number;
+  name: string;
+  status: string;
+  progress: number;
+  budgetXof: number;
+  costXof: number;
+  manager: string;
+  deadline: string;
+};
+type Store = {
+  companies: Row[];
+  clients: Client[];
+  clientSites: Row[];
+  deals: Deal[];
+  documents: Document[];
+  payments: Row[];
+  quoteRequests: Row[];
+  projects: Project[];
+  tasks: Row[];
+  interventions: Row[];
+  assets: Row[];
+  inventory: Row[];
+  tickets: Row[];
+  hseEvents: Row[];
+  suppliers: Row[];
+  salesOrders: Row[];
+  purchaseOrders: Row[];
+  employees: Row[];
+  leaveRequests: Row[];
+  timeEntries: Row[];
+  qualityRecords: Row[];
+  fleetVehicles: Row[];
+  expenses: Row[];
+  workOrders: Row[];
+  ledgerAccounts: Row[];
+  journalEntries: Row[];
+  journalLines: Row[];
+  interventionDocuments: Row[];
+  documentLines: Row[];
+  quoteDecisions: Row[];
+  syncConnectors: Row[];
+  syncRuns: Row[];
+  exportJobs: Row[];
+};
+type Row = Record<string, string | number | null> & { id: number };
 type Option = [string, string];
-type Field = { name:string; label:string; type?:string; required?:boolean; placeholder?:string; options?:Option[]; rows?:number; defaultValue?:string };
-type FormConfig = { title:string; action:string; submit:string; fields:Field[] };
-type ModuleTab = { id:string; label:string; count?:number };
+type Field = {
+  name: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  placeholder?: string;
+  options?: Option[];
+  rows?: number;
+  defaultValue?: string;
+};
+type FormConfig = {
+  title: string;
+  action: string;
+  submit: string;
+  fields: Field[];
+};
+type ModuleTab = { id: string; label: string; count?: number };
 
-const blank:Store = { companies:[],clients:[],clientSites:[],deals:[],documents:[],payments:[],quoteRequests:[],projects:[],tasks:[],interventions:[],assets:[],inventory:[],tickets:[],hseEvents:[],suppliers:[],salesOrders:[],purchaseOrders:[],employees:[],leaveRequests:[],timeEntries:[],qualityRecords:[],fleetVehicles:[],expenses:[],workOrders:[],ledgerAccounts:[],journalEntries:[],journalLines:[],interventionDocuments:[],syncConnectors:[],syncRuns:[],exportJobs:[] };
-const money=(n:unknown)=>`${Number(n||0).toLocaleString("fr-FR")} FCFA`;
-const label=(value:unknown)=>String(value||"—").replaceAll("_"," ");
-const byId=(rows:{id:number}[],id:unknown)=>rows.find(row=>row.id===Number(id));
+const blank: Store = {
+  companies: [],
+  clients: [],
+  clientSites: [],
+  deals: [],
+  documents: [],
+  payments: [],
+  quoteRequests: [],
+  projects: [],
+  tasks: [],
+  interventions: [],
+  assets: [],
+  inventory: [],
+  tickets: [],
+  hseEvents: [],
+  suppliers: [],
+  salesOrders: [],
+  purchaseOrders: [],
+  employees: [],
+  leaveRequests: [],
+  timeEntries: [],
+  qualityRecords: [],
+  fleetVehicles: [],
+  expenses: [],
+  workOrders: [],
+  ledgerAccounts: [],
+  journalEntries: [],
+  journalLines: [],
+  interventionDocuments: [],
+  documentLines: [],
+  quoteDecisions: [],
+  syncConnectors: [],
+  syncRuns: [],
+  exportJobs: [],
+};
+const location = {
+  origin: "https://exploit-engineering.nordikperform.chatgpt.site",
+};
+const money = (n: unknown) => `${Number(n || 0).toLocaleString("fr-FR")} FCFA`;
+const label = (value: unknown) => String(value || "—").replaceAll("_", " ");
+const byId = <T extends { id: number }>(rows: T[], id: unknown) =>
+  rows.find((row) => row.id === Number(id));
 
 const modules = [
-  ["home","Applications","▦"],["dashboard","Direction","⌂"],["crm","CRM","◇"],
-  ["sales","Ventes","▧"],["purchases","Achats","⇄"],["projects","Projets","◫"],
-  ["field","Interventions","⌖"],["maintenance","Maintenance","⚙"],["production","Production","◈"],
-  ["stock","Stock","▤"],["finance","Finance","◎"],["hr","RH & temps","♙"],
-  ["quality","Qualité","✓"],["hse","HSE","△"],["fleet","Parc","▱"],["support","SAV","!"],
-  ["datahub","Data Hub","↻"],
-  ["assistant","EEG AI","✦"],
+  ["home", "Applications", "▦"],
+  ["dashboard", "Direction", "⌂"],
+  ["crm", "CRM", "◇"],
+  ["sales", "Ventes", "▧"],
+  ["purchases", "Achats", "⇄"],
+  ["projects", "Projets", "◫"],
+  ["field", "Interventions", "⌖"],
+  ["maintenance", "Maintenance", "⚙"],
+  ["production", "Production", "◈"],
+  ["stock", "Stock", "▤"],
+  ["finance", "Finance", "◎"],
+  ["hr", "RH & temps", "♙"],
+  ["quality", "Qualité", "✓"],
+  ["hse", "HSE", "△"],
+  ["fleet", "Parc", "▱"],
+  ["support", "SAV", "!"],
+  ["datahub", "Data Hub", "↻"],
+  ["assistant", "EEG AI", "✦"],
 ] as const;
 
-const moduleCopy:Record<string,[string,string]> = {
-  home:["Applications EEG","Un système métier unifié, organisé par processus"],
-  dashboard:["Cockpit de direction","Vision consolidée des ventes, opérations, finances et risques"],
-  crm:["CRM & relation client","Prospects, clients, opportunités et demandes web"],
-  sales:["Ventes & facturation","Commandes, devis, factures, acomptes et règlements"],
-  purchases:["Achats & fournisseurs","Fournisseurs, engagements et réceptions"],
-  projects:["Gestion de projets","Budgets, avancement, tâches, charges et échéances"],
-  field:["Interventions terrain","Planification, affectation et suivi opérationnel"],
-  maintenance:["Parc & maintenance","Équipements clients et plans de maintenance"],
-  production:["Ordres de travail","Fabrication, préparation et exécution des ouvrages"],
-  stock:["Stocks & consommables","Disponibilités, emplacements et seuils d’alerte"],
-  finance:["Pilotage financier","Encaissements, dépenses, facturation et marges"],
-  hr:["Ressources humaines","Collaborateurs, congés, qualifications et temps"],
-  quality:["Qualité & conformité","Inspections, non-conformités et actions correctives"],
-  hse:["Hygiène, sécurité, environnement","Incidents, near miss, audits et permis de travail"],
-  fleet:["Parc automobile","Affectations, disponibilité et entretiens"],
-  support:["Service après-vente","Tickets, priorités, affectations et résolution"],
-  datahub:["Data Hub & exports","Synchronisations incrémentales, traçabilité et données décisionnelles"],
-  assistant:["Assistant EEG AI","Analyse opérationnelle sécurisée à partir des indicateurs de la plateforme"],
+const moduleCopy: Record<string, [string, string]> = {
+  home: [
+    "Applications EEG",
+    "Un système métier unifié, organisé par processus",
+  ],
+  dashboard: [
+    "Cockpit de direction",
+    "Vision consolidée des ventes, opérations, finances et risques",
+  ],
+  crm: [
+    "CRM & relation client",
+    "Prospects, clients, opportunités et demandes web",
+  ],
+  sales: [
+    "Ventes & facturation",
+    "Commandes, devis, factures, acomptes et règlements",
+  ],
+  purchases: [
+    "Achats & fournisseurs",
+    "Fournisseurs, engagements et réceptions",
+  ],
+  projects: [
+    "Gestion de projets",
+    "Budgets, avancement, tâches, charges et échéances",
+  ],
+  field: [
+    "Interventions terrain",
+    "Planification, affectation et suivi opérationnel",
+  ],
+  maintenance: [
+    "Parc & maintenance",
+    "Équipements clients et plans de maintenance",
+  ],
+  production: [
+    "Ordres de travail",
+    "Fabrication, préparation et exécution des ouvrages",
+  ],
+  stock: [
+    "Stocks & consommables",
+    "Disponibilités, emplacements et seuils d’alerte",
+  ],
+  finance: [
+    "Pilotage financier",
+    "Encaissements, dépenses, facturation et marges",
+  ],
+  hr: [
+    "Ressources humaines",
+    "Collaborateurs, congés, qualifications et temps",
+  ],
+  quality: [
+    "Qualité & conformité",
+    "Inspections, non-conformités et actions correctives",
+  ],
+  hse: [
+    "Hygiène, sécurité, environnement",
+    "Incidents, near miss, audits et permis de travail",
+  ],
+  fleet: ["Parc automobile", "Affectations, disponibilité et entretiens"],
+  support: [
+    "Service après-vente",
+    "Tickets, priorités, affectations et résolution",
+  ],
+  datahub: [
+    "Data Hub & exports",
+    "Synchronisations incrémentales, traçabilité et données décisionnelles",
+  ],
+  assistant: [
+    "Assistant EEG AI",
+    "Analyse opérationnelle sécurisée à partir des indicateurs de la plateforme",
+  ],
 };
 
-function moduleTabs(module:string,s:Store):ModuleTab[]{
-  const openInterventions=s.interventions.filter(row=>!["completed","cancelled"].includes(String(row.status))).length;
-  const configs:Record<string,ModuleTab[]>={
-    dashboard:[{id:"overview",label:"Vue générale"},{id:"operations",label:"Opérations",count:openInterventions+s.projects.filter(row=>row.status!=="completed").length},{id:"alerts",label:"Alertes",count:s.hseEvents.filter(row=>row.status!=="closed").length+s.qualityRecords.filter(row=>row.status!=="closed").length}],
-    crm:[{id:"overview",label:"Vue générale"},{id:"companies",label:"Comptes entreprise",count:s.companies.length},{id:"contacts",label:"Contacts",count:s.clients.length},{id:"pipeline",label:"Pipeline",count:s.deals.length},{id:"requests",label:"Demandes web",count:s.quoteRequests.length}],
-    sales:[{id:"overview",label:"Vue générale"},{id:"orders",label:"Commandes",count:s.salesOrders.length},{id:"documents",label:"Devis & factures",count:s.documents.length},{id:"payments",label:"Paiements",count:s.payments.length}],
-    purchases:[{id:"overview",label:"Vue générale"},{id:"orders",label:"Commandes",count:s.purchaseOrders.length},{id:"suppliers",label:"Fournisseurs",count:s.suppliers.length}],
-    projects:[{id:"overview",label:"Vue générale"},{id:"projects",label:"Projets",count:s.projects.length},{id:"tasks",label:"Tâches",count:s.tasks.filter(row=>row.status!=="done").length}],
-    field:[{id:"overview",label:"Toutes",count:s.interventions.length},{id:"open",label:"À traiter",count:openInterventions},{id:"urgent",label:"Prioritaires",count:s.interventions.filter(row=>["high","critical"].includes(String(row.priority))&&row.status!=="completed").length},{id:"completed",label:"Terminées",count:s.interventions.filter(row=>row.status==="completed").length}],
-    maintenance:[{id:"overview",label:"Équipements",count:s.assets.length},{id:"due",label:"Échéances",count:s.assets.filter(row=>row.nextMaintenance&&row.status!=="out_of_service").length},{id:"operational",label:"Opérationnels",count:s.assets.filter(row=>row.status==="operational").length}],
-    production:[{id:"overview",label:"Tous les ordres",count:s.workOrders.length},{id:"active",label:"En cours",count:s.workOrders.filter(row=>row.status!=="completed").length},{id:"completed",label:"Terminés",count:s.workOrders.filter(row=>row.status==="completed").length}],
-    stock:[{id:"overview",label:"Inventaire",count:s.inventory.length},{id:"alerts",label:"Alertes stock",count:s.inventory.filter(row=>Number(row.quantity)<=Number(row.minimumStock)).length}],
-    finance:[{id:"overview",label:"Synthèse"},{id:"journal",label:"Journal",count:s.journalEntries.length},{id:"accounts",label:"Plan de comptes",count:s.ledgerAccounts.length},{id:"expenses",label:"Dépenses",count:s.expenses.length}],
-    hr:[{id:"overview",label:"Vue générale"},{id:"employees",label:"Collaborateurs",count:s.employees.length},{id:"time",label:"Temps",count:s.timeEntries.length},{id:"leave",label:"Congés",count:s.leaveRequests.filter(row=>row.status==="pending").length}],
-    quality:[{id:"overview",label:"Tous les contrôles",count:s.qualityRecords.length},{id:"open",label:"Ouverts",count:s.qualityRecords.filter(row=>row.status!=="closed").length},{id:"closed",label:"Clôturés",count:s.qualityRecords.filter(row=>row.status==="closed").length}],
-    hse:[{id:"overview",label:"Registre HSE",count:s.hseEvents.length},{id:"critical",label:"Prioritaires",count:s.hseEvents.filter(row=>["high","critical"].includes(String(row.severity))&&row.status!=="closed").length},{id:"closed",label:"Clôturés",count:s.hseEvents.filter(row=>row.status==="closed").length}],
-    fleet:[{id:"overview",label:"Tout le parc",count:s.fleetVehicles.length},{id:"available",label:"Disponibles",count:s.fleetVehicles.filter(row=>row.status==="available").length},{id:"maintenance",label:"Maintenance",count:s.fleetVehicles.filter(row=>row.status==="maintenance").length}],
-    support:[{id:"overview",label:"Tous les tickets",count:s.tickets.length},{id:"open",label:"À traiter",count:s.tickets.filter(row=>!["resolved","closed"].includes(String(row.status))).length},{id:"resolved",label:"Résolus",count:s.tickets.filter(row=>["resolved","closed"].includes(String(row.status))).length}],
-    datahub:[{id:"overview",label:"Vue générale"},{id:"connectors",label:"Connecteurs",count:s.syncConnectors.length},{id:"history",label:"Historique",count:s.syncRuns.length},{id:"exports",label:"Exports",count:s.exportJobs.length}],
+function moduleTabs(module: string, s: Store): ModuleTab[] {
+  const openInterventions = s.interventions.filter(
+    (row) => !["completed", "cancelled"].includes(String(row.status)),
+  ).length;
+  const configs: Record<string, ModuleTab[]> = {
+    dashboard: [
+      { id: "overview", label: "Vue générale" },
+      {
+        id: "operations",
+        label: "Opérations",
+        count:
+          openInterventions +
+          s.projects.filter((row) => row.status !== "completed").length,
+      },
+      {
+        id: "alerts",
+        label: "Alertes",
+        count:
+          s.hseEvents.filter((row) => row.status !== "closed").length +
+          s.qualityRecords.filter((row) => row.status !== "closed").length,
+      },
+    ],
+    crm: [
+      { id: "overview", label: "Vue générale" },
+      {
+        id: "companies",
+        label: "Comptes entreprise",
+        count: s.companies.length,
+      },
+      { id: "contacts", label: "Contacts", count: s.clients.length },
+      { id: "pipeline", label: "Pipeline", count: s.deals.length },
+      { id: "requests", label: "Demandes web", count: s.quoteRequests.length },
+    ],
+    sales: [
+      { id: "overview", label: "Vue générale" },
+      { id: "orders", label: "Commandes", count: s.salesOrders.length },
+      { id: "documents", label: "Devis & factures", count: s.documents.length },
+      { id: "payments", label: "Paiements", count: s.payments.length },
+    ],
+    purchases: [
+      { id: "overview", label: "Vue générale" },
+      { id: "orders", label: "Commandes", count: s.purchaseOrders.length },
+      { id: "suppliers", label: "Fournisseurs", count: s.suppliers.length },
+    ],
+    projects: [
+      { id: "overview", label: "Vue générale" },
+      { id: "projects", label: "Projets", count: s.projects.length },
+      {
+        id: "tasks",
+        label: "Tâches",
+        count: s.tasks.filter((row) => row.status !== "done").length,
+      },
+    ],
+    field: [
+      { id: "overview", label: "Toutes", count: s.interventions.length },
+      { id: "open", label: "À traiter", count: openInterventions },
+      {
+        id: "urgent",
+        label: "Prioritaires",
+        count: s.interventions.filter(
+          (row) =>
+            ["high", "critical"].includes(String(row.priority)) &&
+            row.status !== "completed",
+        ).length,
+      },
+      {
+        id: "completed",
+        label: "Terminées",
+        count: s.interventions.filter((row) => row.status === "completed")
+          .length,
+      },
+    ],
+    maintenance: [
+      { id: "overview", label: "Équipements", count: s.assets.length },
+      {
+        id: "due",
+        label: "Échéances",
+        count: s.assets.filter(
+          (row) => row.nextMaintenance && row.status !== "out_of_service",
+        ).length,
+      },
+      {
+        id: "operational",
+        label: "Opérationnels",
+        count: s.assets.filter((row) => row.status === "operational").length,
+      },
+    ],
+    production: [
+      { id: "overview", label: "Tous les ordres", count: s.workOrders.length },
+      {
+        id: "active",
+        label: "En cours",
+        count: s.workOrders.filter((row) => row.status !== "completed").length,
+      },
+      {
+        id: "completed",
+        label: "Terminés",
+        count: s.workOrders.filter((row) => row.status === "completed").length,
+      },
+    ],
+    stock: [
+      { id: "overview", label: "Inventaire", count: s.inventory.length },
+      {
+        id: "alerts",
+        label: "Alertes stock",
+        count: s.inventory.filter(
+          (row) => Number(row.quantity) <= Number(row.minimumStock),
+        ).length,
+      },
+    ],
+    finance: [
+      { id: "overview", label: "Synthèse" },
+      { id: "journal", label: "Journal", count: s.journalEntries.length },
+      {
+        id: "accounts",
+        label: "Plan de comptes",
+        count: s.ledgerAccounts.length,
+      },
+      { id: "expenses", label: "Dépenses", count: s.expenses.length },
+    ],
+    hr: [
+      { id: "overview", label: "Vue générale" },
+      { id: "employees", label: "Collaborateurs", count: s.employees.length },
+      { id: "time", label: "Temps", count: s.timeEntries.length },
+      {
+        id: "leave",
+        label: "Congés",
+        count: s.leaveRequests.filter((row) => row.status === "pending").length,
+      },
+    ],
+    quality: [
+      {
+        id: "overview",
+        label: "Tous les contrôles",
+        count: s.qualityRecords.length,
+      },
+      {
+        id: "open",
+        label: "Ouverts",
+        count: s.qualityRecords.filter((row) => row.status !== "closed").length,
+      },
+      {
+        id: "closed",
+        label: "Clôturés",
+        count: s.qualityRecords.filter((row) => row.status === "closed").length,
+      },
+    ],
+    hse: [
+      { id: "overview", label: "Registre HSE", count: s.hseEvents.length },
+      {
+        id: "critical",
+        label: "Prioritaires",
+        count: s.hseEvents.filter(
+          (row) =>
+            ["high", "critical"].includes(String(row.severity)) &&
+            row.status !== "closed",
+        ).length,
+      },
+      {
+        id: "closed",
+        label: "Clôturés",
+        count: s.hseEvents.filter((row) => row.status === "closed").length,
+      },
+    ],
+    fleet: [
+      { id: "overview", label: "Tout le parc", count: s.fleetVehicles.length },
+      {
+        id: "available",
+        label: "Disponibles",
+        count: s.fleetVehicles.filter((row) => row.status === "available")
+          .length,
+      },
+      {
+        id: "maintenance",
+        label: "Maintenance",
+        count: s.fleetVehicles.filter((row) => row.status === "maintenance")
+          .length,
+      },
+    ],
+    support: [
+      { id: "overview", label: "Tous les tickets", count: s.tickets.length },
+      {
+        id: "open",
+        label: "À traiter",
+        count: s.tickets.filter(
+          (row) => !["resolved", "closed"].includes(String(row.status)),
+        ).length,
+      },
+      {
+        id: "resolved",
+        label: "Résolus",
+        count: s.tickets.filter((row) =>
+          ["resolved", "closed"].includes(String(row.status)),
+        ).length,
+      },
+    ],
+    datahub: [
+      { id: "overview", label: "Vue générale" },
+      {
+        id: "connectors",
+        label: "Connecteurs",
+        count: s.syncConnectors.length,
+      },
+      { id: "history", label: "Historique", count: s.syncRuns.length },
+      { id: "exports", label: "Exports", count: s.exportJobs.length },
+    ],
   };
-  return configs[module]||[];
+  return configs[module] || [];
 }
 
-export default function EegErpApp({userName}:{userName:string}) {
-  const [store,setStore]=useState<Store>(blank);
-  const [module,setModule]=useState("home");
-  const [view,setView]=useState("overview");
-  const [modal,setModal]=useState<string|null>(null);
-  const [query,setQuery]=useState("");
-  const [loading,setLoading]=useState(true);
-  const [error,setError]=useState("");
-  const [online,setOnline]=useState(true);
-  const [pending,setPending]=useState(0);
-  const [fieldRecord,setFieldRecord]=useState<Row|null>(null);
-  const [companyRecord,setCompanyRecord]=useState<Row|null>(null);
-  const load=useCallback(async()=>{setLoading(true);const r=await fetch("/api/erp");const b=await r.json();if(r.ok)setStore(b);else setError(b.error||"Chargement impossible");setLoading(false)},[]);
-  useEffect(()=>{let active=true;void fetch("/api/erp").then(async r=>({ok:r.ok,body:await r.json()})).then(({ok,body})=>{if(!active)return;if(ok)setStore(body);else setError(body.error||"Chargement impossible");setLoading(false)});return()=>{active=false}},[]);
-  useEffect(()=>{const sync=async()=>{setOnline(true);const result=await flushOperations();setPending(result.pending);if(result.synced)await load()};const offline=()=>setOnline(false);window.addEventListener("online",sync);window.addEventListener("offline",offline);const initial=setTimeout(()=>{setOnline(navigator.onLine);setPending(queuedOperations().length);if("serviceWorker" in navigator)void navigator.serviceWorker.register("/sw.js");if(navigator.onLine)void sync()},0);return()=>{clearTimeout(initial);window.removeEventListener("online",sync);window.removeEventListener("offline",offline)}},[load]);
-  async function post(payload:Record<string,unknown>){setError("");try{const r=await fetch("/api/erp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const b=await r.json();if(!r.ok){setError(b.error||"L’opération a échoué");return false}await load();setModal(null);return true}catch{const count=queueOperation(payload);setPending(count);setOnline(false);setError("Opération enregistrée hors ligne. Elle sera synchronisée automatiquement.");setModal(null);return true}}
-  const config=useMemo(()=>formConfigs(store),[store]);
-  const [title,subtitle]=moduleCopy[module]||moduleCopy.home;
-  const actions=moduleActions[module]||[];
-  const tabs=useMemo(()=>moduleTabs(module,store),[module,store]);
-  const navigate=useCallback((target:string)=>{setModule(target);setView("overview");setQuery("")},[]);
-  return <main className="crm-shell erp-shell">
-    <aside className="crm-side erp-side">
-      <Link href="/" className="crm-logo erp-brand" aria-label="Retour au site Exploit Engineering" title="Exploit Engineering — La passion de l’ingénierie"><img src="/assets/exploit-logo-transparent.png" alt="Exploit Engineering — La passion de l’ingénierie"/></Link>
-      <div className="erp-suite"><span>ERP</span><div><b>EEG BUSINESS SUITE</b><small>Plateforme opérationnelle</small></div></div>
-      <nav>{modules.map(([id,name,icon])=><button key={id} className={module===id?"active":""} onClick={()=>navigate(id)}><span>{icon}</span>{name}</button>)}</nav>
-      <div className="crm-user"><small>SESSION SÉCURISÉE</small><b>{userName}</b><a href="/signout-with-chatgpt?return_to=/">Déconnexion</a></div>
-    </aside>
-    <section className="crm-main erp-main">
-      <header className="erp-header"><div><small>EXPLOIT ENGINEERING GROUP</small><h1>{title}</h1><p>{subtitle}</p><span className={`network-state ${online?"online":"offline"}`}>{online?"● Connecté":"● Hors ligne"}{pending?` · ${pending} à synchroniser`:""}</span></div><div className="erp-head-right"><NotificationCenter/><label className="erp-search">⌕<input aria-label="Rechercher" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Rechercher…"/></label>{actions.map(a=><button key={a} className="primary" onClick={()=>setModal(a)}>+ {config[a]?.submit||"Créer"}</button>)}</div></header>
-      {error&&<div className="crm-error">{error}</div>}
-      {!loading&&tabs.length>0&&<ModuleNavbar title={title} tabs={tabs} active={view} change={setView}/>}
-      {loading?<div className="crm-loading">Chargement de la suite EEG…</div>:<ModuleView module={module} view={view} store={store} query={query} post={post} open={setModal} navigate={navigate} evidence={setFieldRecord} company={setCompanyRecord}/>}
-    </section>
-    {modal&&config[modal]&&<FormModal config={config[modal]} close={()=>setModal(null)} post={post}/>} 
-    {fieldRecord&&<EvidenceModal intervention={fieldRecord} close={()=>setFieldRecord(null)} refresh={load}/>} 
-    {companyRecord&&<CompanyDossier company={companyRecord} store={store} close={()=>setCompanyRecord(null)} post={post}/>}
-  </main>
+export default function EegErpApp({ userName }: { userName: string }) {
+  const [store, setStore] = useState<Store>(blank);
+  const [module, setModule] = useState("home");
+  const [view, setView] = useState("overview");
+  const [modal, setModal] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState(0);
+  const [fieldRecord, setFieldRecord] = useState<Row | null>(null);
+  const [companyRecord, setCompanyRecord] = useState<Row | null>(null);
+  const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const r = await fetch("/api/erp");
+    const b = await r.json();
+    if (r.ok) setStore(b);
+    else setError(b.error || "Chargement impossible");
+    setLoading(false);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/erp")
+      .then(async (r) => ({ ok: r.ok, body: await r.json() }))
+      .then(({ ok, body }) => {
+        if (!active) return;
+        if (ok) setStore(body);
+        else setError(body.error || "Chargement impossible");
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    const sync = async () => {
+      setOnline(true);
+      const result = await flushOperations();
+      setPending(result.pending);
+      if (result.synced) await load();
+    };
+    const offline = () => setOnline(false);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", offline);
+    const initial = setTimeout(() => {
+      setOnline(navigator.onLine);
+      setPending(queuedOperations().length);
+      if ("serviceWorker" in navigator)
+        void navigator.serviceWorker.register("/sw.js");
+      if (navigator.onLine) void sync();
+    }, 0);
+    return () => {
+      clearTimeout(initial);
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", offline);
+    };
+  }, [load]);
+  async function post(payload: Record<string, unknown>) {
+    setError("");
+    try {
+      const r = await fetch("/api/erp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const b = await r.json();
+      if (!r.ok) {
+        setError(b.error || "L’opération a échoué");
+        return false;
+      }
+      await load();
+      setModal(null);
+      return true;
+    } catch {
+      const count = queueOperation(payload);
+      setPending(count);
+      setOnline(false);
+      setError(
+        "Opération enregistrée hors ligne. Elle sera synchronisée automatiquement.",
+      );
+      setModal(null);
+      return true;
+    }
+  }
+  const config = useMemo(() => formConfigs(store), [store]);
+  const [title, subtitle] = moduleCopy[module] || moduleCopy.home;
+  const actions = moduleActions[module] || [];
+  const tabs = useMemo(() => moduleTabs(module, store), [module, store]);
+  const navigate = useCallback((target: string) => {
+    setModule(target);
+    setView("overview");
+    setQuery("");
+  }, []);
+  return (
+    <main className="crm-shell erp-shell">
+      <aside className="crm-side erp-side">
+        <Link
+          href="/"
+          className="crm-logo erp-brand"
+          aria-label="Retour au site Exploit Engineering"
+          title="Exploit Engineering — La passion de l’ingénierie"
+        >
+          <img
+            src="/assets/exploit-logo-transparent.png"
+            alt="Exploit Engineering — La passion de l’ingénierie"
+          />
+        </Link>
+        <div className="erp-suite">
+          <span>ERP</span>
+          <div>
+            <b>EEG BUSINESS SUITE</b>
+            <small>Plateforme opérationnelle</small>
+          </div>
+        </div>
+        <nav>
+          {modules.map(([id, name, icon]) => (
+            <button
+              key={id}
+              className={module === id ? "active" : ""}
+              onClick={() => navigate(id)}
+            >
+              <span>{icon}</span>
+              {name}
+            </button>
+          ))}
+        </nav>
+        <div className="crm-user">
+          <small>SESSION SÉCURISÉE</small>
+          <b>{userName}</b>
+          <a href="/signout-with-chatgpt?return_to=/">Déconnexion</a>
+        </div>
+      </aside>
+      <section className="crm-main erp-main">
+        <header className="erp-header">
+          <div>
+            <small>EXPLOIT ENGINEERING GROUP</small>
+            <h1>{title}</h1>
+            <p>{subtitle}</p>
+            <span className={`network-state ${online ? "online" : "offline"}`}>
+              {online ? "● Connecté" : "● Hors ligne"}
+              {pending ? ` · ${pending} à synchroniser` : ""}
+            </span>
+          </div>
+          <div className="erp-head-right">
+            <NotificationCenter />
+            <label className="erp-search">
+              ⌕
+              <input
+                aria-label="Rechercher"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Rechercher…"
+              />
+            </label>
+            {actions.map((a) => (
+              <button key={a} className="primary" onClick={() => setModal(a)}>
+                + {config[a]?.submit || "Créer"}
+              </button>
+            ))}
+          </div>
+        </header>
+        {error && <div className="crm-error">{error}</div>}
+        {!loading && tabs.length > 0 && (
+          <ModuleNavbar
+            title={title}
+            tabs={tabs}
+            active={view}
+            change={setView}
+          />
+        )}
+        {loading ? (
+          <div className="crm-loading">Chargement de la suite EEG…</div>
+        ) : (
+          <ModuleView
+            module={module}
+            view={view}
+            store={store}
+            query={query}
+            post={post}
+            open={setModal}
+            navigate={navigate}
+            evidence={setFieldRecord}
+            company={setCompanyRecord}
+          />
+        )}
+      </section>
+      {modal === "document" && (
+        <QuoteModal
+          store={store}
+          initialClientId={quoteClientId}
+          close={() => {
+            setModal(null);
+            setQuoteClientId(null);
+          }}
+          post={post}
+        />
+      )}
+      {modal && modal !== "document" && config[modal] && (
+        <FormModal
+          config={config[modal]}
+          close={() => setModal(null)}
+          post={post}
+        />
+      )}
+      {fieldRecord && (
+        <EvidenceModal
+          intervention={fieldRecord}
+          close={() => setFieldRecord(null)}
+          refresh={load}
+        />
+      )}
+      {companyRecord && (
+        <CompanyDossier
+          company={companyRecord}
+          store={store}
+          close={() => setCompanyRecord(null)}
+          post={post}
+          quote={(clientId) => {
+            setQuoteClientId(clientId);
+            setCompanyRecord(null);
+            setModal("document");
+          }}
+        />
+      )}
+    </main>
+  );
 }
 
-const moduleActions:Record<string,string[]>={
-  crm:["company","client","site","deal"],sales:["salesOrder","document"],purchases:["supplier","purchaseOrder"],
-  projects:["project","task"],field:["intervention"],maintenance:["asset"],production:["workOrder"],
-  stock:["inventory"],finance:["expense","journal","account"],hr:["employee","timeEntry","leave"],quality:["quality"],
-  hse:["hse"],fleet:["vehicle"],support:["ticket"],
+const moduleActions: Record<string, string[]> = {
+  crm: ["company", "client", "site", "deal"],
+  sales: ["salesOrder", "document"],
+  purchases: ["supplier", "purchaseOrder"],
+  projects: ["project", "task"],
+  field: ["intervention"],
+  maintenance: ["asset"],
+  production: ["workOrder"],
+  stock: ["inventory"],
+  finance: ["expense", "journal", "account"],
+  hr: ["employee", "timeEntry", "leave"],
+  quality: ["quality"],
+  hse: ["hse"],
+  fleet: ["vehicle"],
+  support: ["ticket"],
 };
 
-function ModuleNavbar({title,tabs,active,change}:{title:string;tabs:ModuleTab[];active:string;change:(id:string)=>void}){
-  return <div className="module-navbar"><div className="module-breadcrumb"><span>Applications</span><i>/</i><b>{title}</b></div><nav aria-label={`Navigation ${title}`}>{tabs.map(tab=><button key={tab.id} className={active===tab.id?"active":""} aria-pressed={active===tab.id} onClick={()=>change(tab.id)}><span>{tab.label}</span>{tab.count!==undefined&&<b>{tab.count}</b>}</button>)}</nav></div>
+function ModuleNavbar({
+  title,
+  tabs,
+  active,
+  change,
+}: {
+  title: string;
+  tabs: ModuleTab[];
+  active: string;
+  change: (id: string) => void;
+}) {
+  return (
+    <div className="module-navbar">
+      <div className="module-breadcrumb">
+        <span>Applications</span>
+        <i>/</i>
+        <b>{title}</b>
+      </div>
+      <nav aria-label={`Navigation ${title}`}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            className={active === tab.id ? "active" : ""}
+            aria-pressed={active === tab.id}
+            onClick={() => change(tab.id)}
+          >
+            <span>{tab.label}</span>
+            {tab.count !== undefined && <b>{tab.count}</b>}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
 }
 
-function ModuleView({module,view,store,query,post,open,navigate,evidence,company}:{module:string;view:string;store:Store;query:string;post:(p:Record<string,unknown>)=>Promise<boolean>;open:(s:string)=>void;navigate:(s:string)=>void;evidence:(row:Row)=>void;company:(row:Row)=>void}){
-  if(module==="home")return <AppHome store={store} navigate={navigate}/>;
-  if(module==="dashboard")return <Dashboard store={store} navigate={navigate} view={view}/>;
-  if(module==="crm")return <Crm store={store} query={query} post={post} company={company} view={view}/>;
-  if(module==="sales")return <Sales store={store} query={query} post={post} view={view}/>;
-  if(module==="purchases")return <Purchases store={store} query={query} post={post} view={view}/>;
-  if(module==="projects")return <Projects store={store} query={query} post={post} view={view}/>;
-  if(module==="field")return <Interventions store={store} query={query} post={post} evidence={evidence} company={company} view={view}/>;
-  if(module==="maintenance")return <Maintenance store={store} query={query} view={view}/>;
-  if(module==="production")return <Production store={store} query={query} post={post} view={view}/>;
-  if(module==="stock")return <Stock store={store} query={query} post={post} view={view}/>;
-  if(module==="finance")return <Finance store={store} query={query} post={post} view={view}/>;
-  if(module==="hr")return <Hr store={store} query={query} post={post} view={view}/>;
-  if(module==="quality")return <Quality store={store} query={query} post={post} view={view}/>;
-  if(module==="hse")return <Hse store={store} query={query} post={post} view={view}/>;
-  if(module==="fleet")return <Fleet store={store} query={query} post={post} view={view}/>;
-  if(module==="support")return <Support store={store} query={query} post={post} view={view}/>;
-  if(module==="datahub")return <DataHub store={store} query={query} post={post} view={view}/>;
-  if(module==="assistant")return <AiAssistant/>;
-  return <button onClick={()=>open("client")}>Créer une donnée</button>;
+function ModuleView({
+  module,
+  view,
+  store,
+  query,
+  post,
+  open,
+  navigate,
+  evidence,
+  company,
+}: {
+  module: string;
+  view: string;
+  store: Store;
+  query: string;
+  post: (p: Record<string, unknown>) => Promise<boolean>;
+  open: (s: string) => void;
+  navigate: (s: string) => void;
+  evidence: (row: Row) => void;
+  company: (row: Row) => void;
+}) {
+  if (module === "home") return <AppHome store={store} navigate={navigate} />;
+  if (module === "dashboard")
+    return <Dashboard store={store} navigate={navigate} view={view} />;
+  if (module === "crm")
+    return (
+      <Crm
+        store={store}
+        query={query}
+        post={post}
+        company={company}
+        view={view}
+      />
+    );
+  if (module === "sales")
+    return <Sales store={store} query={query} post={post} view={view} />;
+  if (module === "purchases")
+    return <Purchases store={store} query={query} post={post} view={view} />;
+  if (module === "projects")
+    return <Projects store={store} query={query} post={post} view={view} />;
+  if (module === "field")
+    return (
+      <Interventions
+        store={store}
+        query={query}
+        post={post}
+        evidence={evidence}
+        company={company}
+        view={view}
+      />
+    );
+  if (module === "maintenance")
+    return <Maintenance store={store} query={query} view={view} />;
+  if (module === "production")
+    return <Production store={store} query={query} post={post} view={view} />;
+  if (module === "stock")
+    return <Stock store={store} query={query} post={post} view={view} />;
+  if (module === "finance")
+    return <Finance store={store} query={query} post={post} view={view} />;
+  if (module === "hr")
+    return <Hr store={store} query={query} post={post} view={view} />;
+  if (module === "quality")
+    return <Quality store={store} query={query} post={post} view={view} />;
+  if (module === "hse")
+    return <Hse store={store} query={query} post={post} view={view} />;
+  if (module === "fleet")
+    return <Fleet store={store} query={query} post={post} view={view} />;
+  if (module === "support")
+    return <Support store={store} query={query} post={post} view={view} />;
+  if (module === "datahub")
+    return <DataHub store={store} query={query} post={post} view={view} />;
+  if (module === "assistant") return <AiAssistant />;
+  return <button onClick={() => open("client")}>Créer une donnée</button>;
 }
 
-function AppHome({store,navigate}:{store:Store;navigate:(s:string)=>void}){
-  const cards:[string,string,string,number,string][]=[
-    ["crm","CRM","Comptes, contacts et opportunités",store.companies.length+store.clients.length+store.deals.length,"◇"],
-    ["sales","Ventes","Commandes et facturation",store.salesOrders.length+store.documents.length,"▧"],
-    ["purchases","Achats","Fournisseurs et commandes",store.suppliers.length+store.purchaseOrders.length,"⇄"],
-    ["projects","Projets","Projets et tâches",store.projects.length+store.tasks.length,"◫"],
-    ["field","Interventions","Opérations terrain",store.interventions.length,"⌖"],
-    ["maintenance","Maintenance","Équipements suivis",store.assets.length,"⚙"],
-    ["production","Production","Ordres de travail",store.workOrders.length,"◈"],
-    ["stock","Stock","Articles et consommables",store.inventory.length,"▤"],
-    ["finance","Finance","Factures et dépenses",store.documents.length+store.expenses.length,"◎"],
-    ["hr","Ressources humaines","Équipe, temps et congés",store.employees.length,"♙"],
-    ["quality","Qualité","Contrôles et conformité",store.qualityRecords.length,"✓"],
-    ["hse","HSE","Sécurité et actions",store.hseEvents.length,"△"],
-    ["fleet","Parc automobile","Véhicules et entretiens",store.fleetVehicles.length,"▱"],
-    ["support","SAV","Tickets clients",store.tickets.length,"!"],
-    ["datahub","Data Hub","Synchronisations et exports",store.syncRuns.length+store.exportJobs.length,"↻"],
-    ["assistant","EEG AI","Assistant opérationnel",0,"✦"],
+function AppHome({
+  store,
+  navigate,
+}: {
+  store: Store;
+  navigate: (s: string) => void;
+}) {
+  const cards: [string, string, string, number, string][] = [
+    [
+      "crm",
+      "CRM",
+      "Comptes, contacts et opportunités",
+      store.companies.length + store.clients.length + store.deals.length,
+      "◇",
+    ],
+    [
+      "sales",
+      "Ventes",
+      "Commandes et facturation",
+      store.salesOrders.length + store.documents.length,
+      "▧",
+    ],
+    [
+      "purchases",
+      "Achats",
+      "Fournisseurs et commandes",
+      store.suppliers.length + store.purchaseOrders.length,
+      "⇄",
+    ],
+    [
+      "projects",
+      "Projets",
+      "Projets et tâches",
+      store.projects.length + store.tasks.length,
+      "◫",
+    ],
+    [
+      "field",
+      "Interventions",
+      "Opérations terrain",
+      store.interventions.length,
+      "⌖",
+    ],
+    [
+      "maintenance",
+      "Maintenance",
+      "Équipements suivis",
+      store.assets.length,
+      "⚙",
+    ],
+    [
+      "production",
+      "Production",
+      "Ordres de travail",
+      store.workOrders.length,
+      "◈",
+    ],
+    ["stock", "Stock", "Articles et consommables", store.inventory.length, "▤"],
+    [
+      "finance",
+      "Finance",
+      "Factures et dépenses",
+      store.documents.length + store.expenses.length,
+      "◎",
+    ],
+    [
+      "hr",
+      "Ressources humaines",
+      "Équipe, temps et congés",
+      store.employees.length,
+      "♙",
+    ],
+    [
+      "quality",
+      "Qualité",
+      "Contrôles et conformité",
+      store.qualityRecords.length,
+      "✓",
+    ],
+    ["hse", "HSE", "Sécurité et actions", store.hseEvents.length, "△"],
+    [
+      "fleet",
+      "Parc automobile",
+      "Véhicules et entretiens",
+      store.fleetVehicles.length,
+      "▱",
+    ],
+    ["support", "SAV", "Tickets clients", store.tickets.length, "!"],
+    [
+      "datahub",
+      "Data Hub",
+      "Synchronisations et exports",
+      store.syncRuns.length + store.exportJobs.length,
+      "↻",
+    ],
+    ["assistant", "EEG AI", "Assistant opérationnel", 0, "✦"],
   ];
-  return <><section className="erp-welcome"><div><small>EEG DIGITAL WORKSPACE</small><h2>Tous les métiers,<br/><em>une seule plateforme.</em></h2><p>Inspirée de la couverture fonctionnelle d’Axelor, conçue autour des opérations réelles d’Exploit Engineering.</p></div><div className="erp-welcome-stat"><b>{cards.reduce((s,c)=>s+c[3],0)}</b><span>enregistrements métier suivis</span><button onClick={()=>navigate("dashboard")}>Ouvrir le cockpit →</button></div></section><div className="app-grid">{cards.map(([id,name,description,count,icon])=><button onClick={()=>navigate(id)} key={id}><span className="app-icon">{icon}</span><div><b>{name}</b><small>{description}</small></div><strong>{count}</strong></button>)}</div></>;
+  return (
+    <>
+      <section className="erp-welcome">
+        <div>
+          <small>EEG DIGITAL WORKSPACE</small>
+          <h2>
+            Tous les métiers,
+            <br />
+            <em>une seule plateforme.</em>
+          </h2>
+          <p>
+            Inspirée de la couverture fonctionnelle d’Axelor, conçue autour des
+            opérations réelles d’Exploit Engineering.
+          </p>
+        </div>
+        <div className="erp-welcome-stat">
+          <b>{cards.reduce((s, c) => s + c[3], 0)}</b>
+          <span>enregistrements métier suivis</span>
+          <button onClick={() => navigate("dashboard")}>
+            Ouvrir le cockpit →
+          </button>
+        </div>
+      </section>
+      <div className="app-grid">
+        {cards.map(([id, name, description, count, icon]) => (
+          <button onClick={() => navigate(id)} key={id}>
+            <span className="app-icon">{icon}</span>
+            <div>
+              <b>{name}</b>
+              <small>{description}</small>
+            </div>
+            <strong>{count}</strong>
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }
 
-function Dashboard({store,navigate,view}:{store:Store;navigate:(s:string)=>void;view:string}){
-  const pipeline=store.deals.reduce((s,d)=>s+d.valueXof,0), sales=store.salesOrders.reduce((s,r)=>s+Number(r.totalXof||0),0), expenses=store.expenses.reduce((s,r)=>s+Number(r.amountXof||0),0);
-  const alerts=store.inventory.filter(i=>Number(i.quantity)<=Number(i.minimumStock)).length+store.hseEvents.filter(i=>i.status!=="closed").length+store.qualityRecords.filter(i=>i.status!=="closed").length;
-  return <>{["overview","operations"].includes(view)&&<div className="kpis"><Kpi label="Pipeline commercial" value={money(pipeline)} note={`${store.deals.length} opportunités`}/><Kpi label="Commandes clients" value={money(sales)} note={`${store.salesOrders.length} commandes`}/><Kpi label="Dépenses engagées" value={money(expenses)} note={`${store.expenses.length} écritures`}/><Kpi label="Alertes opérationnelles" value={String(alerts)} note="Stock · Qualité · HSE"/></div>}{["overview","operations"].includes(view)&&<div className="dashboard-band"><article><small>PROJETS ACTIFS</small><b>{store.projects.filter(p=>p.status!=="completed").length}</b><span>{store.projects.length?Math.round(store.projects.reduce((s,p)=>s+p.progress,0)/store.projects.length):0}% d’avancement moyen</span><button onClick={()=>navigate("projects")}>Voir les projets</button></article><article><small>INTERVENTIONS OUVERTES</small><b>{store.interventions.filter(i=>i.status!=="completed").length}</b><span>{store.interventions.filter(i=>i.priority==="critical").length} critiques</span><button onClick={()=>navigate("field")}>Ouvrir le planning</button></article><article><small>ÉQUIPE ACTIVE</small><b>{store.employees.filter(e=>e.status==="active").length}</b><span>{store.timeEntries.reduce((s,t)=>s+Number(t.hours||0),0)} heures saisies</span><button onClick={()=>navigate("hr")}>Gérer l’équipe</button></article></div>}{["overview","alerts"].includes(view)&&<section className="erp-panel"><div className="erp-panel-head"><div><small>PILOTAGE</small><h2>Échéances et points d’attention</h2></div></div><div className="attention-grid"><Attention title="Demandes à qualifier" value={store.quoteRequests.filter(r=>r.status==="new").length} target="crm" navigate={navigate}/><Attention title="Achats en attente" value={store.purchaseOrders.filter(r=>!["received","cancelled"].includes(String(r.status))).length} target="purchases" navigate={navigate}/><Attention title="Tickets ouverts" value={store.tickets.filter(r=>!["resolved","closed"].includes(String(r.status))).length} target="support" navigate={navigate}/><Attention title="Congés à valider" value={store.leaveRequests.filter(r=>r.status==="pending").length} target="hr" navigate={navigate}/></div></section>}</>;
+function Dashboard({
+  store,
+  navigate,
+  view,
+}: {
+  store: Store;
+  navigate: (s: string) => void;
+  view: string;
+}) {
+  const pipeline = store.deals.reduce((s, d) => s + d.valueXof, 0),
+    sales = store.salesOrders.reduce((s, r) => s + Number(r.totalXof || 0), 0),
+    expenses = store.expenses.reduce((s, r) => s + Number(r.amountXof || 0), 0);
+  const alerts =
+    store.inventory.filter((i) => Number(i.quantity) <= Number(i.minimumStock))
+      .length +
+    store.hseEvents.filter((i) => i.status !== "closed").length +
+    store.qualityRecords.filter((i) => i.status !== "closed").length;
+  return (
+    <>
+      {["overview", "operations"].includes(view) && (
+        <div className="kpis">
+          <Kpi
+            label="Pipeline commercial"
+            value={money(pipeline)}
+            note={`${store.deals.length} opportunités`}
+          />
+          <Kpi
+            label="Commandes clients"
+            value={money(sales)}
+            note={`${store.salesOrders.length} commandes`}
+          />
+          <Kpi
+            label="Dépenses engagées"
+            value={money(expenses)}
+            note={`${store.expenses.length} écritures`}
+          />
+          <Kpi
+            label="Alertes opérationnelles"
+            value={String(alerts)}
+            note="Stock · Qualité · HSE"
+          />
+        </div>
+      )}
+      {["overview", "operations"].includes(view) && (
+        <div className="dashboard-band">
+          <article>
+            <small>PROJETS ACTIFS</small>
+            <b>
+              {store.projects.filter((p) => p.status !== "completed").length}
+            </b>
+            <span>
+              {store.projects.length
+                ? Math.round(
+                    store.projects.reduce((s, p) => s + p.progress, 0) /
+                      store.projects.length,
+                  )
+                : 0}
+              % d’avancement moyen
+            </span>
+            <button onClick={() => navigate("projects")}>
+              Voir les projets
+            </button>
+          </article>
+          <article>
+            <small>INTERVENTIONS OUVERTES</small>
+            <b>
+              {
+                store.interventions.filter((i) => i.status !== "completed")
+                  .length
+              }
+            </b>
+            <span>
+              {
+                store.interventions.filter((i) => i.priority === "critical")
+                  .length
+              }{" "}
+              critiques
+            </span>
+            <button onClick={() => navigate("field")}>
+              Ouvrir le planning
+            </button>
+          </article>
+          <article>
+            <small>ÉQUIPE ACTIVE</small>
+            <b>{store.employees.filter((e) => e.status === "active").length}</b>
+            <span>
+              {store.timeEntries.reduce((s, t) => s + Number(t.hours || 0), 0)}{" "}
+              heures saisies
+            </span>
+            <button onClick={() => navigate("hr")}>Gérer l’équipe</button>
+          </article>
+        </div>
+      )}
+      {["overview", "alerts"].includes(view) && (
+        <section className="erp-panel">
+          <div className="erp-panel-head">
+            <div>
+              <small>PILOTAGE</small>
+              <h2>Échéances et points d’attention</h2>
+            </div>
+          </div>
+          <div className="attention-grid">
+            <Attention
+              title="Demandes à qualifier"
+              value={
+                store.quoteRequests.filter((r) => r.status === "new").length
+              }
+              target="crm"
+              navigate={navigate}
+            />
+            <Attention
+              title="Achats en attente"
+              value={
+                store.purchaseOrders.filter(
+                  (r) => !["received", "cancelled"].includes(String(r.status)),
+                ).length
+              }
+              target="purchases"
+              navigate={navigate}
+            />
+            <Attention
+              title="Tickets ouverts"
+              value={
+                store.tickets.filter(
+                  (r) => !["resolved", "closed"].includes(String(r.status)),
+                ).length
+              }
+              target="support"
+              navigate={navigate}
+            />
+            <Attention
+              title="Congés à valider"
+              value={
+                store.leaveRequests.filter((r) => r.status === "pending").length
+              }
+              target="hr"
+              navigate={navigate}
+            />
+          </div>
+        </section>
+      )}
+    </>
+  );
 }
 
-function Crm({store,query,post,company,view}:{store:Store;query:string;post:Post;company:(row:Row)=>void;view:string}){return <Stack>{["overview","companies"].includes(view)&&<Panel title="Comptes entreprise" note={`${store.companies.length} organisations · ${store.clients.length} contacts`}><DataTable query={query} rows={store.companies} empty="Aucun compte entreprise"><Col title="Entreprise" render={r=><><b>{r.name}</b><small>{[r.industry,r.country].filter(Boolean).join(" · ")}</small></>}/><Col title="Contacts" render={r=><strong>{store.clients.filter(c=>c.companyId===r.id).length}</strong>}/><Col title="Sites" render={r=>store.clientSites.filter(s=>s.companyId===r.id).length}/><Col title="Interventions" render={r=>store.interventions.filter(i=>i.companyId===r.id).length}/><Col title="Priorité" render={r=><Badge value={r.priority}/>} /><Col title="Statut" render={r=><Status value={r.status} options={[["prospect","Prospect"],["client","Client"],["inactive","Inactif"]]} change={status=>post({action:"updateCompanyStatus",id:r.id,status})}/>} /><Col title="Dossier" render={r=><button className="text-action" onClick={()=>company(r)}>Ouvrir</button>}/></DataTable></Panel>}{["overview","pipeline"].includes(view)&&<Panel title="Pipeline commercial" note={`${store.deals.length} opportunités`}><DataTable query={query} rows={store.deals} empty="Aucune opportunité"><Col title="Opportunité" render={r=><><b>{r.title}</b><small>{byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}</small></>}/><Col title="Valeur" render={r=><strong>{money(r.valueXof)}</strong>}/><Col title="Prochaine action" field="nextAction"/><Col title="Étape" render={r=><Status value={r.stage} options={[["qualification","Qualification"],["proposal","Offre"],["negotiation","Négociation"],["won","Gagné"],["lost","Perdu"]]} change={status=>post({action:"updateDealStage",id:r.id,status})}/>} /></DataTable></Panel>}{view==="requests"&&<Panel title="Demandes web" note="Créées automatiquement depuis le site"><DataTable query={query} rows={store.quoteRequests} empty="Aucune demande web"><Col title="Prospect" render={r=><><b>{r.company||r.contactName}</b><small>{r.contactName}</small></>}/><Col title="Service" field="service"/><Col title="Téléphone" field="phone"/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>}{view==="contacts"&&<Panel title="Contacts" note={`${store.clients.length} personnes rattachées`}><DataTable query={query} rows={store.clients as unknown as Row[]} empty="Aucun contact"><Col title="Contact" render={r=><><b>{r.name}</b><small>{r.jobTitle||r.company||"Particulier"}</small></>}/><Col title="Entreprise" render={r=>byId(store.companies,r.companyId)?.name||r.company||"—"}/><Col title="E-mail" field="email"/><Col title="Téléphone" field="phone"/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>}</Stack>}
+function Crm({
+  store,
+  query,
+  post,
+  company,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  company: (row: Row) => void;
+  view: string;
+}) {
+  return (
+    <Stack>
+      {["overview", "companies"].includes(view) && (
+        <Panel
+          title="Comptes entreprise"
+          note={`${store.companies.length} organisations · ${store.clients.length} contacts`}
+        >
+          <DataTable
+            query={query}
+            rows={store.companies}
+            empty="Aucun compte entreprise"
+          >
+            <Col
+              title="Entreprise"
+              render={(r) => (
+                <>
+                  <b>{r.name}</b>
+                  <small>
+                    {[r.industry, r.country].filter(Boolean).join(" · ")}
+                  </small>
+                </>
+              )}
+            />
+            <Col
+              title="Contacts"
+              render={(r) => (
+                <strong>
+                  {store.clients.filter((c) => c.companyId === r.id).length}
+                </strong>
+              )}
+            />
+            <Col
+              title="Sites"
+              render={(r) =>
+                store.clientSites.filter((s) => s.companyId === r.id).length
+              }
+            />
+            <Col
+              title="Interventions"
+              render={(r) =>
+                store.interventions.filter((i) => i.companyId === r.id).length
+              }
+            />
+            <Col
+              title="Priorité"
+              render={(r) => <Badge value={r.priority} />}
+            />
+            <Col
+              title="Statut"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={[
+                    ["prospect", "Prospect"],
+                    ["client", "Client"],
+                    ["inactive", "Inactif"],
+                  ]}
+                  change={(status) =>
+                    post({ action: "updateCompanyStatus", id: r.id, status })
+                  }
+                />
+              )}
+            />
+            <Col
+              title="Dossier"
+              render={(r) => (
+                <button className="text-action" onClick={() => company(r)}>
+                  Ouvrir
+                </button>
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {["overview", "pipeline"].includes(view) && (
+        <Panel
+          title="Pipeline commercial"
+          note={`${store.deals.length} opportunités`}
+        >
+          <DataTable
+            query={query}
+            rows={store.deals}
+            empty="Aucune opportunité"
+          >
+            <Col
+              title="Opportunité"
+              render={(r) => (
+                <>
+                  <b>{r.title}</b>
+                  <small>
+                    {byId(store.clients, r.clientId)?.company ||
+                      byId(store.clients, r.clientId)?.name}
+                  </small>
+                </>
+              )}
+            />
+            <Col
+              title="Valeur"
+              render={(r) => <strong>{money(r.valueXof)}</strong>}
+            />
+            <Col title="Prochaine action" field="nextAction" />
+            <Col
+              title="Étape"
+              render={(r) => (
+                <Status
+                  value={r.stage}
+                  options={[
+                    ["qualification", "Qualification"],
+                    ["proposal", "Offre"],
+                    ["negotiation", "Négociation"],
+                    ["won", "Gagné"],
+                    ["lost", "Perdu"],
+                  ]}
+                  change={(status) =>
+                    post({ action: "updateDealStage", id: r.id, status })
+                  }
+                />
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "requests" && (
+        <Panel
+          title="Demandes web"
+          note="Créées automatiquement depuis le site"
+        >
+          <DataTable
+            query={query}
+            rows={store.quoteRequests}
+            empty="Aucune demande web"
+          >
+            <Col
+              title="Prospect"
+              render={(r) => (
+                <>
+                  <b>{r.company || r.contactName}</b>
+                  <small>{r.contactName}</small>
+                </>
+              )}
+            />
+            <Col title="Service" field="service" />
+            <Col title="Téléphone" field="phone" />
+            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "contacts" && (
+        <Panel
+          title="Contacts"
+          note={`${store.clients.length} personnes rattachées`}
+        >
+          <DataTable
+            query={query}
+            rows={store.clients as unknown as Row[]}
+            empty="Aucun contact"
+          >
+            <Col
+              title="Contact"
+              render={(r) => (
+                <>
+                  <b>{r.name}</b>
+                  <small>{r.jobTitle || r.company || "Particulier"}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Entreprise"
+              render={(r) =>
+                byId(store.companies, r.companyId)?.name || r.company || "—"
+              }
+            />
+            <Col title="E-mail" field="email" />
+            <Col title="Téléphone" field="phone" />
+            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+          </DataTable>
+        </Panel>
+      )}
+    </Stack>
+  );
+}
 
-function Sales({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){return <Stack>{["overview","orders"].includes(view)&&<Panel title="Commandes clients" note={`${money(store.salesOrders.reduce((s,r)=>s+Number(r.totalXof||0),0))} engagés`}><DataTable query={query} rows={store.salesOrders} empty="Aucune commande client"><Col title="Commande" render={r=><><b>{r.number}</b><small>{r.title}</small></>}/><Col title="Client" render={r=>byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}/><Col title="Montant" render={r=><strong>{money(r.totalXof)}</strong>}/><Col title="Livraison" field="deliveryDate"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.sales} change={status=>post({action:"updateSalesOrderStatus",id:r.id,status})}/>} /></DataTable></Panel>}{["overview","documents"].includes(view)&&<Panel title="Devis & factures" note="Documents commerciaux et liens de règlement"><DataTable query={query} rows={store.documents as unknown as Row[]} empty="Aucun document"><Col title="Document" render={r=><><b>{r.number}</b><small>{r.title}</small></>}/><Col title="Type" render={r=>r.kind==="invoice"?"Facture":"Devis"}/><Col title="Montant" render={r=><strong>{money(r.totalXof)}</strong>}/><Col title="Acompte" render={r=>`${r.depositPercent}%`}/><Col title="Statut" render={r=><Status value={r.status} options={workflow.documents} change={status=>post({action:"updateDocumentStatus",id:r.id,status})}/>} /><Col title="Paiement" render={r=><button className="text-action" onClick={()=>navigator.clipboard.writeText(`${location.origin}/pay/${r.paymentToken}`)}>Copier le lien</button>}/></DataTable></Panel>}{view==="payments"&&<Panel title="Paiements" note={`${store.payments.filter(row=>row.status==="paid").length} règlements confirmés`}><DataTable query={query} rows={store.payments} empty="Aucun paiement"><Col title="Référence" render={r=><b>{r.reference}</b>}/><Col title="Document" render={r=>byId(store.documents,r.documentId)?.number||"—"}/><Col title="Montant" render={r=><strong>{money(r.amountXof)}</strong>}/><Col title="Moyen" field="provider"/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>}</Stack>}
+function Sales({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const quoteMessage = (row: Row) =>
+    `Bonjour, veuillez consulter le devis ${row.number} d’Exploit Engineering : ${location.origin}/quote/${row.paymentToken}`;
+  return (
+    <Stack>
+      {["overview", "orders"].includes(view) && (
+        <Panel
+          title="Commandes clients"
+          note={`${money(store.salesOrders.reduce((s, r) => s + Number(r.totalXof || 0), 0))} engagés`}
+        >
+          <DataTable
+            query={query}
+            rows={store.salesOrders}
+            empty="Aucune commande client"
+          >
+            <Col
+              title="Commande"
+              render={(r) => (
+                <>
+                  <b>{r.number}</b>
+                  <small>{r.title}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Client"
+              render={(r) =>
+                byId(store.clients, r.clientId)?.company ||
+                byId(store.clients, r.clientId)?.name
+              }
+            />
+            <Col
+              title="Montant"
+              render={(r) => <strong>{money(r.totalXof)}</strong>}
+            />
+            <Col title="Livraison" field="deliveryDate" />
+            <Col
+              title="Workflow"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={workflow.sales}
+                  change={(status) =>
+                    post({ action: "updateSalesOrderStatus", id: r.id, status })
+                  }
+                />
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {["overview", "documents"].includes(view) && (
+        <Panel
+          title="Devis & factures"
+          note="Portail de décision client, signatures et règlements"
+        >
+          <DataTable
+            query={query}
+            rows={store.documents as unknown as Row[]}
+            empty="Aucun document"
+          >
+            <Col
+              title="Document"
+              render={(r) => (
+                <>
+                  <b>{r.number}</b>
+                  <small>{r.title}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Type"
+              render={(r) => (r.kind === "invoice" ? "Facture" : "Devis")}
+            />
+            <Col
+              title="Montant"
+              render={(r) => (
+                <>
+                  <strong>{money(r.totalXof)}</strong>
+                  <small>
+                    {
+                      store.documentLines.filter(
+                        (line) => line.documentId === r.id,
+                      ).length
+                    }{" "}
+                    ligne(s)
+                  </small>
+                </>
+              )}
+            />
+            <Col title="Acompte" render={(r) => `${r.depositPercent}%`} />
+            <Col
+              title="Statut"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={workflow.documents}
+                  change={(status) =>
+                    post({ action: "updateDocumentStatus", id: r.id, status })
+                  }
+                />
+              )}
+            />
+            <Col
+              title="Diffusion"
+              render={(r) =>
+                r.kind === "quote" ? (
+                  <div className="row-actions document-share">
+                    <button
+                      className="text-action"
+                      onClick={() =>
+                        navigator.clipboard.writeText(
+                          `${location.origin}/quote/${r.paymentToken}`,
+                        )
+                      }
+                    >
+                      Copier
+                    </button>
+                    <a
+                      className="text-action"
+                      href={`mailto:${byId(store.clients, r.clientId)?.email || ""}?subject=${encodeURIComponent(`Devis EEG ${r.number}`)}&body=${encodeURIComponent(quoteMessage(r))}`}
+                    >
+                      E-mail
+                    </a>
+                    <a
+                      className="text-action"
+                      target="_blank"
+                      href={`https://wa.me/?text=${encodeURIComponent(quoteMessage(r))}`}
+                    >
+                      WhatsApp
+                    </a>
+                  </div>
+                ) : (
+                  <button
+                    className="text-action"
+                    onClick={() =>
+                      navigator.clipboard.writeText(
+                        `${location.origin}/pay/${r.paymentToken}`,
+                      )
+                    }
+                  >
+                    Lien paiement
+                  </button>
+                )
+              }
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "payments" && (
+        <Panel
+          title="Paiements"
+          note={`${store.payments.filter((row) => row.status === "paid").length} règlements confirmés`}
+        >
+          <DataTable query={query} rows={store.payments} empty="Aucun paiement">
+            <Col title="Référence" render={(r) => <b>{r.reference}</b>} />
+            <Col
+              title="Document"
+              render={(r) => byId(store.documents, r.documentId)?.number || "—"}
+            />
+            <Col
+              title="Montant"
+              render={(r) => <strong>{money(r.amountXof)}</strong>}
+            />
+            <Col title="Moyen" field="provider" />
+            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+          </DataTable>
+        </Panel>
+      )}
+    </Stack>
+  );
+}
 
-function Purchases({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){return <Stack>{["overview","orders"].includes(view)&&<Panel title="Commandes fournisseurs" note={`${money(store.purchaseOrders.reduce((s,r)=>s+Number(r.totalXof||0),0))} engagés`}><DataTable query={query} rows={store.purchaseOrders} empty="Aucune commande fournisseur"><Col title="Commande" render={r=><><b>{r.number}</b><small>{r.title}</small></>}/><Col title="Fournisseur" render={r=>byId(store.suppliers,r.supplierId)?.name}/><Col title="Projet" render={r=>byId(store.projects,r.projectId)?.name||"Hors projet"}/><Col title="Montant" render={r=><strong>{money(r.totalXof)}</strong>}/><Col title="Réception" field="expectedDate"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.purchases} change={status=>post({action:"updatePurchaseOrderStatus",id:r.id,status})}/>} /></DataTable></Panel>}{["overview","suppliers"].includes(view)&&<Panel title="Fournisseurs" note={`${store.suppliers.length} partenaires actifs`}><DataTable query={query} rows={store.suppliers} empty="Aucun fournisseur"><Col title="Fournisseur" render={r=><><b>{r.name}</b><small>{r.contactName}</small></>}/><Col title="Téléphone" field="phone"/><Col title="E-mail" field="email"/><Col title="NINEA / identifiant" field="taxId"/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>}</Stack>}
+function Purchases({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  return (
+    <Stack>
+      {["overview", "orders"].includes(view) && (
+        <Panel
+          title="Commandes fournisseurs"
+          note={`${money(store.purchaseOrders.reduce((s, r) => s + Number(r.totalXof || 0), 0))} engagés`}
+        >
+          <DataTable
+            query={query}
+            rows={store.purchaseOrders}
+            empty="Aucune commande fournisseur"
+          >
+            <Col
+              title="Commande"
+              render={(r) => (
+                <>
+                  <b>{r.number}</b>
+                  <small>{r.title}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Fournisseur"
+              render={(r) => byId(store.suppliers, r.supplierId)?.name}
+            />
+            <Col
+              title="Projet"
+              render={(r) =>
+                byId(store.projects, r.projectId)?.name || "Hors projet"
+              }
+            />
+            <Col
+              title="Montant"
+              render={(r) => <strong>{money(r.totalXof)}</strong>}
+            />
+            <Col title="Réception" field="expectedDate" />
+            <Col
+              title="Workflow"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={workflow.purchases}
+                  change={(status) =>
+                    post({
+                      action: "updatePurchaseOrderStatus",
+                      id: r.id,
+                      status,
+                    })
+                  }
+                />
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {["overview", "suppliers"].includes(view) && (
+        <Panel
+          title="Fournisseurs"
+          note={`${store.suppliers.length} partenaires actifs`}
+        >
+          <DataTable
+            query={query}
+            rows={store.suppliers}
+            empty="Aucun fournisseur"
+          >
+            <Col
+              title="Fournisseur"
+              render={(r) => (
+                <>
+                  <b>{r.name}</b>
+                  <small>{r.contactName}</small>
+                </>
+              )}
+            />
+            <Col title="Téléphone" field="phone" />
+            <Col title="E-mail" field="email" />
+            <Col title="NINEA / identifiant" field="taxId" />
+            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+          </DataTable>
+        </Panel>
+      )}
+    </Stack>
+  );
+}
 
-function Projects({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=filter(store.projects as unknown as Row[],query);return <Stack>{["overview","projects"].includes(view)&&<div className="project-ops-grid">{rows.map(r=><article className="ops-card" key={r.id}><div className="ops-card-head"><Badge value={r.status}/><small>{r.deadline||"Sans échéance"}</small></div><h3>{r.name}</h3><p>{byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}</p><div className="progress"><i style={{width:`${r.progress}%`}}/></div><div className="progress-meta"><b>{r.progress}%</b><span>{money(r.budgetXof)}</span></div><label>Avancement<input type="range" min="0" max="100" value={Number(r.progress)} onChange={e=>post({action:"updateProjectProgress",id:r.id,progress:e.target.value})}/></label></article>)}</div>}{["overview","tasks"].includes(view)&&<Panel title="Tâches projet" note={`${store.tasks.filter(t=>t.status!=="done").length} tâches ouvertes`}><DataTable query={query} rows={store.tasks} empty="Aucune tâche"><Col title="Tâche" render={r=><><b>{r.title}</b><small>{byId(store.projects,r.projectId)?.name}</small></>}/><Col title="Responsable" field="assignee"/><Col title="Charge" render={r=>`${r.loggedHours||0}h / ${r.plannedHours||0}h`}/><Col title="Échéance" field="dueDate"/><Col title="Statut" render={r=><Status value={r.status} options={workflow.tasks} change={status=>post({action:"updateTaskStatus",id:r.id,status})}/>} /></DataTable></Panel>}</Stack>}
+function Projects({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const rows = filter(store.projects as unknown as Row[], query);
+  return (
+    <Stack>
+      {["overview", "projects"].includes(view) && (
+        <div className="project-ops-grid">
+          {rows.map((r) => (
+            <article className="ops-card" key={r.id}>
+              <div className="ops-card-head">
+                <Badge value={r.status} />
+                <small>{r.deadline || "Sans échéance"}</small>
+              </div>
+              <h3>{r.name}</h3>
+              <p>
+                {byId(store.clients, r.clientId)?.company ||
+                  byId(store.clients, r.clientId)?.name}
+              </p>
+              <div className="progress">
+                <i style={{ width: `${r.progress}%` }} />
+              </div>
+              <div className="progress-meta">
+                <b>{r.progress}%</b>
+                <span>{money(r.budgetXof)}</span>
+              </div>
+              <label>
+                Avancement
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={Number(r.progress)}
+                  onChange={(e) =>
+                    post({
+                      action: "updateProjectProgress",
+                      id: r.id,
+                      progress: e.target.value,
+                    })
+                  }
+                />
+              </label>
+            </article>
+          ))}
+        </div>
+      )}
+      {["overview", "tasks"].includes(view) && (
+        <Panel
+          title="Tâches projet"
+          note={`${store.tasks.filter((t) => t.status !== "done").length} tâches ouvertes`}
+        >
+          <DataTable query={query} rows={store.tasks} empty="Aucune tâche">
+            <Col
+              title="Tâche"
+              render={(r) => (
+                <>
+                  <b>{r.title}</b>
+                  <small>{byId(store.projects, r.projectId)?.name}</small>
+                </>
+              )}
+            />
+            <Col title="Responsable" field="assignee" />
+            <Col
+              title="Charge"
+              render={(r) => `${r.loggedHours || 0}h / ${r.plannedHours || 0}h`}
+            />
+            <Col title="Échéance" field="dueDate" />
+            <Col
+              title="Statut"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={workflow.tasks}
+                  change={(status) =>
+                    post({ action: "updateTaskStatus", id: r.id, status })
+                  }
+                />
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+    </Stack>
+  );
+}
 
-function Interventions({store,query,post,evidence,company,view}:{store:Store;query:string;post:Post;evidence:(row:Row)=>void;company:(row:Row)=>void;view:string}){const open=store.interventions.filter(row=>!["completed","cancelled"].includes(String(row.status))),completed=store.interventions.filter(row=>row.status==="completed"),rows=view==="open"?open:view==="urgent"?open.filter(row=>["high","critical"].includes(String(row.priority))):view==="completed"?completed:store.interventions;const resolution=store.interventions.length?Math.round(completed.length/store.interventions.length*100):0;return <Stack><div className="kpis intervention-kpis"><Kpi label="Interventions ouvertes" value={String(open.length)} note="À planifier ou exécuter"/><Kpi label="Prioritaires" value={String(open.filter(row=>["high","critical"].includes(String(row.priority))).length)} note="Action requise"/><Kpi label="Équipes affectées" value={String(new Set(open.map(row=>row.technician).filter(Boolean)).size)} note="Techniciens / équipes"/><Kpi label="Taux de résolution" value={`${resolution}%`} note={`${completed.length} terminées`}/></div><Panel title={view==="completed"?"Interventions terminées":view==="urgent"?"Interventions prioritaires":"Planning des interventions"} note={`${rows.length} intervention${rows.length>1?"s":""}`}><DataTable query={query} rows={rows} empty="Aucune intervention dans cette vue"><Col title="Intervention" render={r=><><b>{r.title}</b><small>{r.site}</small></>}/><Col title="Compte client" render={r=>{const account=byId(store.companies,r.companyId);return account?<button className="client-link" onClick={()=>company(account)}>{account.name}</button>:byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}}/><Col title="Contact" render={r=>byId(store.clients,r.clientId)?.name}/><Col title="Type" field="interventionType"/><Col title="Technicien" field="technician"/><Col title="Planification" field="scheduledAt"/><Col title="Priorité" render={r=><Badge value={r.priority}/>} /><Col title="Workflow" render={r=><Status value={r.status} options={workflow.interventions} change={status=>post({action:"updateInterventionStatus",id:r.id,status})}/>} /><Col title="Terrain" render={r=><div className="row-actions"><button className="text-action" onClick={()=>evidence(r)}>Dossier</button><a className="text-action" href={`/api/erp/reports/intervention/${r.id}`} target="_blank">PDF</a></div>}/></DataTable></Panel></Stack>}
+function Interventions({
+  store,
+  query,
+  post,
+  evidence,
+  company,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  evidence: (row: Row) => void;
+  company: (row: Row) => void;
+  view: string;
+}) {
+  const open = store.interventions.filter(
+      (row) => !["completed", "cancelled"].includes(String(row.status)),
+    ),
+    completed = store.interventions.filter((row) => row.status === "completed"),
+    rows =
+      view === "open"
+        ? open
+        : view === "urgent"
+          ? open.filter((row) =>
+              ["high", "critical"].includes(String(row.priority)),
+            )
+          : view === "completed"
+            ? completed
+            : store.interventions;
+  const resolution = store.interventions.length
+    ? Math.round((completed.length / store.interventions.length) * 100)
+    : 0;
+  return (
+    <Stack>
+      <div className="kpis intervention-kpis">
+        <Kpi
+          label="Interventions ouvertes"
+          value={String(open.length)}
+          note="À planifier ou exécuter"
+        />
+        <Kpi
+          label="Prioritaires"
+          value={String(
+            open.filter((row) =>
+              ["high", "critical"].includes(String(row.priority)),
+            ).length,
+          )}
+          note="Action requise"
+        />
+        <Kpi
+          label="Équipes affectées"
+          value={String(
+            new Set(open.map((row) => row.technician).filter(Boolean)).size,
+          )}
+          note="Techniciens / équipes"
+        />
+        <Kpi
+          label="Taux de résolution"
+          value={`${resolution}%`}
+          note={`${completed.length} terminées`}
+        />
+      </div>
+      <Panel
+        title={
+          view === "completed"
+            ? "Interventions terminées"
+            : view === "urgent"
+              ? "Interventions prioritaires"
+              : "Planning des interventions"
+        }
+        note={`${rows.length} intervention${rows.length > 1 ? "s" : ""}`}
+      >
+        <DataTable
+          query={query}
+          rows={rows}
+          empty="Aucune intervention dans cette vue"
+        >
+          <Col
+            title="Intervention"
+            render={(r) => (
+              <>
+                <b>{r.title}</b>
+                <small>{r.site}</small>
+              </>
+            )}
+          />
+          <Col
+            title="Compte client"
+            render={(r) => {
+              const account = byId(store.companies, r.companyId);
+              return account ? (
+                <button
+                  className="client-link"
+                  onClick={() => company(account)}
+                >
+                  {account.name}
+                </button>
+              ) : (
+                byId(store.clients, r.clientId)?.company ||
+                  byId(store.clients, r.clientId)?.name
+              );
+            }}
+          />
+          <Col
+            title="Contact"
+            render={(r) => byId(store.clients, r.clientId)?.name}
+          />
+          <Col title="Type" field="interventionType" />
+          <Col title="Technicien" field="technician" />
+          <Col title="Planification" field="scheduledAt" />
+          <Col title="Priorité" render={(r) => <Badge value={r.priority} />} />
+          <Col
+            title="Workflow"
+            render={(r) => (
+              <Status
+                value={r.status}
+                options={workflow.interventions}
+                change={(status) =>
+                  post({ action: "updateInterventionStatus", id: r.id, status })
+                }
+              />
+            )}
+          />
+          <Col
+            title="Terrain"
+            render={(r) => (
+              <div className="row-actions">
+                <button className="text-action" onClick={() => evidence(r)}>
+                  Dossier
+                </button>
+                <a
+                  className="text-action"
+                  href={`/api/erp/reports/intervention/${r.id}`}
+                  target="_blank"
+                >
+                  PDF
+                </a>
+              </div>
+            )}
+          />
+        </DataTable>
+      </Panel>
+    </Stack>
+  );
+}
 
-function Maintenance({store,query,view}:{store:Store;query:string;view:string}){const rows=view==="due"?store.assets.filter(row=>row.nextMaintenance&&row.status!=="out_of_service"):view==="operational"?store.assets.filter(row=>row.status==="operational"):store.assets;return <Panel title={view==="due"?"Échéances de maintenance":view==="operational"?"Équipements opérationnels":"Équipements sous maintenance"} note={`${rows.length} actifs affichés`}><DataTable query={query} rows={rows} empty="Aucun équipement dans cette vue"><Col title="Équipement" render={r=><><b>{r.name}</b><small>{r.serialNumber||"Sans identifiant"}</small></>}/><Col title="Client" render={r=>byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}/><Col title="Localisation" field="location"/><Col title="Plan" field="maintenancePlan"/><Col title="Prochaine échéance" field="nextMaintenance"/><Col title="État" render={r=><Badge value={r.status}/>} /></DataTable></Panel>}
+function Maintenance({
+  store,
+  query,
+  view,
+}: {
+  store: Store;
+  query: string;
+  view: string;
+}) {
+  const rows =
+    view === "due"
+      ? store.assets.filter(
+          (row) =>
+            (row.nextControlAt || row.nextMaintenance) &&
+            row.status !== "out_of_service",
+        )
+      : view === "operational"
+        ? store.assets.filter((row) => row.status === "operational")
+        : store.assets;
+  return (
+    <Panel
+      title={
+        view === "due"
+          ? "Échéances de contrôle"
+          : view === "operational"
+            ? "Équipements opérationnels"
+            : "Parc client & VGP"
+      }
+      note={`${rows.length} actifs affichés`}
+    >
+      <DataTable
+        query={query}
+        rows={rows}
+        empty="Aucun équipement dans cette vue"
+      >
+        <Col
+          title="Équipement"
+          render={(r) => (
+            <>
+              <b>{r.name}</b>
+              <small>
+                {[r.manufacturer, r.model, r.serialNumber]
+                  .filter(Boolean)
+                  .join(" · ") || "Sans identifiant"}
+              </small>
+            </>
+          )}
+        />
+        <Col
+          title="Client"
+          render={(r) =>
+            byId(store.clients, r.clientId)?.company ||
+            byId(store.clients, r.clientId)?.name
+          }
+        />
+        <Col title="Localisation" field="location" />
+        <Col
+          title="Contrôle"
+          render={(r) => (
+            <>
+              <span>{label(r.controlFamily)}</span>
+              <small>Tous les {r.controlFrequencyMonths || 12} mois</small>
+            </>
+          )}
+        />
+        <Col
+          title="Échéance VGP"
+          render={(r) =>
+            r.nextControlAt
+              ? String(r.nextControlAt).slice(0, 10)
+              : "À contrôler"
+          }
+        />
+        <Col
+          title="Conformité"
+          render={(r) => <Badge value={r.complianceStatus} />}
+        />
+        <Col
+          title="QR & macaron"
+          render={(r) =>
+            r.qrToken ? (
+              <div className="row-actions">
+                <a
+                  className="text-action"
+                  target="_blank"
+                  href={`/equipment/${r.qrToken}`}
+                >
+                  Vérifier
+                </a>
+                <a
+                  className="text-action"
+                  target="_blank"
+                  href={`/api/erp/assets/${r.id}/macaron`}
+                >
+                  Macaron
+                </a>
+              </div>
+            ) : (
+              "—"
+            )
+          }
+        />
+      </DataTable>
+    </Panel>
+  );
+}
 
-function Production({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const source=view==="active"?store.workOrders.filter(row=>row.status!=="completed"):view==="completed"?store.workOrders.filter(row=>row.status==="completed"):store.workOrders;return <div className="project-ops-grid">{filter(source,query).map(r=><article className="ops-card" key={r.id}><div className="ops-card-head"><Badge value={r.status}/><small>{r.reference}</small></div><h3>{r.title}</h3><p>{byId(store.projects,r.projectId)?.name||"Ordre interne"}</p><div className="progress"><i style={{width:`${r.progress}%`}}/></div><div className="progress-meta"><b>{r.progress}%</b><span>{r.plannedStart||"À planifier"} → {r.plannedEnd||"—"}</span></div><label>Avancement<input type="range" min="0" max="100" value={Number(r.progress)} onChange={e=>post({action:"updateWorkOrderProgress",id:r.id,progress:e.target.value})}/></label></article>)}</div>}
+function Production({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const source =
+    view === "active"
+      ? store.workOrders.filter((row) => row.status !== "completed")
+      : view === "completed"
+        ? store.workOrders.filter((row) => row.status === "completed")
+        : store.workOrders;
+  return (
+    <div className="project-ops-grid">
+      {filter(source, query).map((r) => (
+        <article className="ops-card" key={r.id}>
+          <div className="ops-card-head">
+            <Badge value={r.status} />
+            <small>{r.reference}</small>
+          </div>
+          <h3>{r.title}</h3>
+          <p>{byId(store.projects, r.projectId)?.name || "Ordre interne"}</p>
+          <div className="progress">
+            <i style={{ width: `${r.progress}%` }} />
+          </div>
+          <div className="progress-meta">
+            <b>{r.progress}%</b>
+            <span>
+              {r.plannedStart || "À planifier"} → {r.plannedEnd || "—"}
+            </span>
+          </div>
+          <label>
+            Avancement
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={Number(r.progress)}
+              onChange={(e) =>
+                post({
+                  action: "updateWorkOrderProgress",
+                  id: r.id,
+                  progress: e.target.value,
+                })
+              }
+            />
+          </label>
+        </article>
+      ))}
+    </div>
+  );
+}
 
-function Stock({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="alerts"?store.inventory.filter(r=>Number(r.quantity)<=Number(r.minimumStock)):store.inventory;return <Panel title={view==="alerts"?"Articles en alerte":"Inventaire"} note={`${store.inventory.filter(r=>Number(r.quantity)<=Number(r.minimumStock)).length} seuils d’alerte`}><DataTable query={query} rows={rows} empty="Aucun article dans cette vue"><Col title="Référence" render={r=><b>{r.sku}</b>}/><Col title="Désignation" field="name"/><Col title="Catégorie" field="category"/><Col title="Emplacement" field="location"/><Col title="Stock" render={r=><div className={Number(r.quantity)<=Number(r.minimumStock)?"stock-alert":"stock-ok"}><input aria-label={`Quantité ${r.name}`} type="number" min="0" defaultValue={Number(r.quantity)} onBlur={e=>post({action:"updateInventoryQuantity",id:r.id,quantity:e.target.value})}/><span>{r.unit}</span></div>}/><Col title="Seuil" render={r=>`${r.minimumStock} ${r.unit}`}/></DataTable></Panel>}
+function Stock({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const rows =
+    view === "alerts"
+      ? store.inventory.filter(
+          (r) => Number(r.quantity) <= Number(r.minimumStock),
+        )
+      : store.inventory;
+  return (
+    <Panel
+      title={view === "alerts" ? "Articles en alerte" : "Inventaire"}
+      note={`${store.inventory.filter((r) => Number(r.quantity) <= Number(r.minimumStock)).length} seuils d’alerte`}
+    >
+      <DataTable query={query} rows={rows} empty="Aucun article dans cette vue">
+        <Col title="Référence" render={(r) => <b>{r.sku}</b>} />
+        <Col title="Désignation" field="name" />
+        <Col title="Catégorie" field="category" />
+        <Col title="Emplacement" field="location" />
+        <Col
+          title="Stock"
+          render={(r) => (
+            <div
+              className={
+                Number(r.quantity) <= Number(r.minimumStock)
+                  ? "stock-alert"
+                  : "stock-ok"
+              }
+            >
+              <input
+                aria-label={`Quantité ${r.name}`}
+                type="number"
+                min="0"
+                defaultValue={Number(r.quantity)}
+                onBlur={(e) =>
+                  post({
+                    action: "updateInventoryQuantity",
+                    id: r.id,
+                    quantity: e.target.value,
+                  })
+                }
+              />
+              <span>{r.unit}</span>
+            </div>
+          )}
+        />
+        <Col title="Seuil" render={(r) => `${r.minimumStock} ${r.unit}`} />
+      </DataTable>
+    </Panel>
+  );
+}
 
-function Finance({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const billed=store.documents.filter(d=>d.kind==="invoice").reduce((s,d)=>s+d.totalXof,0),paid=store.payments.filter(p=>p.status==="paid").reduce((s,p)=>s+Number(p.amountXof||0),0),spent=store.expenses.reduce((s,e)=>s+Number(e.amountXof||0),0),posted=store.journalEntries.filter(e=>e.status==="posted").length;const journalAmount=(id:unknown)=>store.journalLines.filter(line=>line.entryId===Number(id)).reduce((sum,line)=>sum+Number(line.debitXof||0),0);return <Stack>{view==="overview"&&<div className="kpis finance-kpis"><Kpi label="Facturé" value={money(billed)} note="Factures émises"/><Kpi label="Encaissé" value={money(paid)} note="Paiements confirmés"/><Kpi label="Dépenses" value={money(spent)} note="Toutes écritures"/><Kpi label="Journal validé" value={String(posted)} note={`${store.ledgerAccounts.length} comptes actifs`}/></div>}{["overview","journal"].includes(view)&&<Panel title="Journal comptable" note="Partie double · contrôle d’équilibre"><DataTable query={query} rows={store.journalEntries} empty="Aucune écriture"><Col title="Écriture" render={r=><><b>{r.number}</b><small>{r.reference}</small></>}/><Col title="Date" field="entryDate"/><Col title="Libellé" field="label"/><Col title="Montant" render={r=><strong>{money(journalAmount(r.id))}</strong>}/><Col title="Statut" render={r=><Badge value={r.status}/>} /><Col title="Validation" render={r=>r.status==="posted"?<span>Validée</span>:<button className="text-action" onClick={()=>post({action:"postJournalEntry",id:r.id})}>Comptabiliser</button>}/></DataTable></Panel>}{view==="accounts"&&<Panel title="Plan de comptes" note="Socle SYSCOHADA personnalisable"><DataTable query={query} rows={store.ledgerAccounts} empty="Aucun compte"><Col title="Compte" render={r=><b>{r.code}</b>}/><Col title="Intitulé" field="name"/><Col title="Nature" field="accountType"/><Col title="Actif" render={r=>r.active?<Badge value="active"/>:"Non"}/></DataTable></Panel>}{view==="expenses"&&<Panel title="Dépenses & débours" note="Validation et règlement"><DataTable query={query} rows={store.expenses} empty="Aucune dépense"><Col title="Dépense" render={r=><><b>{r.label}</b><small>{r.category}</small></>}/><Col title="Projet" render={r=>byId(store.projects,r.projectId)?.name||"Hors projet"}/><Col title="Fournisseur" render={r=>byId(store.suppliers,r.supplierId)?.name||"—"}/><Col title="Montant" render={r=><strong>{money(r.amountXof)}</strong>}/><Col title="Date" field="expenseDate"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.expenses} change={status=>post({action:"updateExpenseStatus",id:r.id,status})}/>} /></DataTable></Panel>}</Stack>}
+function Finance({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const billed = store.documents
+      .filter((d) => d.kind === "invoice")
+      .reduce((s, d) => s + d.totalXof, 0),
+    paid = store.payments
+      .filter((p) => p.status === "paid")
+      .reduce((s, p) => s + Number(p.amountXof || 0), 0),
+    spent = store.expenses.reduce((s, e) => s + Number(e.amountXof || 0), 0),
+    posted = store.journalEntries.filter((e) => e.status === "posted").length;
+  const journalAmount = (id: unknown) =>
+    store.journalLines
+      .filter((line) => line.entryId === Number(id))
+      .reduce((sum, line) => sum + Number(line.debitXof || 0), 0);
+  return (
+    <Stack>
+      {view === "overview" && (
+        <div className="kpis finance-kpis">
+          <Kpi label="Facturé" value={money(billed)} note="Factures émises" />
+          <Kpi
+            label="Encaissé"
+            value={money(paid)}
+            note="Paiements confirmés"
+          />
+          <Kpi label="Dépenses" value={money(spent)} note="Toutes écritures" />
+          <Kpi
+            label="Journal validé"
+            value={String(posted)}
+            note={`${store.ledgerAccounts.length} comptes actifs`}
+          />
+        </div>
+      )}
+      {["overview", "journal"].includes(view) && (
+        <Panel
+          title="Journal comptable"
+          note="Partie double · contrôle d’équilibre"
+        >
+          <DataTable
+            query={query}
+            rows={store.journalEntries}
+            empty="Aucune écriture"
+          >
+            <Col
+              title="Écriture"
+              render={(r) => (
+                <>
+                  <b>{r.number}</b>
+                  <small>{r.reference}</small>
+                </>
+              )}
+            />
+            <Col title="Date" field="entryDate" />
+            <Col title="Libellé" field="label" />
+            <Col
+              title="Montant"
+              render={(r) => <strong>{money(journalAmount(r.id))}</strong>}
+            />
+            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+            <Col
+              title="Validation"
+              render={(r) =>
+                r.status === "posted" ? (
+                  <span>Validée</span>
+                ) : (
+                  <button
+                    className="text-action"
+                    onClick={() =>
+                      post({ action: "postJournalEntry", id: r.id })
+                    }
+                  >
+                    Comptabiliser
+                  </button>
+                )
+              }
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "accounts" && (
+        <Panel title="Plan de comptes" note="Socle SYSCOHADA personnalisable">
+          <DataTable
+            query={query}
+            rows={store.ledgerAccounts}
+            empty="Aucun compte"
+          >
+            <Col title="Compte" render={(r) => <b>{r.code}</b>} />
+            <Col title="Intitulé" field="name" />
+            <Col title="Nature" field="accountType" />
+            <Col
+              title="Actif"
+              render={(r) => (r.active ? <Badge value="active" /> : "Non")}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "expenses" && (
+        <Panel title="Dépenses & débours" note="Validation et règlement">
+          <DataTable query={query} rows={store.expenses} empty="Aucune dépense">
+            <Col
+              title="Dépense"
+              render={(r) => (
+                <>
+                  <b>{r.label}</b>
+                  <small>{r.category}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Projet"
+              render={(r) =>
+                byId(store.projects, r.projectId)?.name || "Hors projet"
+              }
+            />
+            <Col
+              title="Fournisseur"
+              render={(r) => byId(store.suppliers, r.supplierId)?.name || "—"}
+            />
+            <Col
+              title="Montant"
+              render={(r) => <strong>{money(r.amountXof)}</strong>}
+            />
+            <Col title="Date" field="expenseDate" />
+            <Col
+              title="Workflow"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={workflow.expenses}
+                  change={(status) =>
+                    post({ action: "updateExpenseStatus", id: r.id, status })
+                  }
+                />
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+    </Stack>
+  );
+}
 
-function Hr({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){return <Stack>{["overview","employees"].includes(view)&&<Panel title="Collaborateurs" note={`${store.employees.filter(e=>e.status==="active").length} actifs`}><DataTable query={query} rows={store.employees} empty="Aucun collaborateur"><Col title="Collaborateur" render={r=><><b>{r.fullName}</b><small>{r.employeeNumber}</small></>}/><Col title="Fonction" render={r=><>{r.jobTitle}<small>{r.department}</small></>}/><Col title="Contact" render={r=><>{r.phone}<small>{r.email}</small></>}/><Col title="Qualifications" field="qualification"/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>}{view==="leave"&&<Panel title="Congés & absences" note={`${store.leaveRequests.filter(r=>r.status==="pending").length} demandes à traiter`}><DataTable query={query} rows={store.leaveRequests} empty="Aucune demande"><Col title="Collaborateur" render={r=>byId(store.employees,r.employeeId)?.fullName}/><Col title="Type" field="leaveType"/><Col title="Début" field="startDate"/><Col title="Fin" field="endDate"/><Col title="Décision" render={r=><Status value={r.status} options={workflow.leave} change={status=>post({action:"updateLeaveStatus",id:r.id,status})}/>} /></DataTable></Panel>}{["overview","time"].includes(view)&&<Panel title="Temps de travail" note={`${store.timeEntries.reduce((s,r)=>s+Number(r.hours||0),0)} heures enregistrées`}><DataTable query={query} rows={store.timeEntries} empty="Aucun temps saisi"><Col title="Collaborateur" render={r=>byId(store.employees,r.employeeId)?.fullName}/><Col title="Affectation" render={r=>byId(store.projects,r.projectId)?.name||byId(store.interventions,r.interventionId)?.title||"Interne"}/><Col title="Date" field="workDate"/><Col title="Heures" render={r=><strong>{r.hours} h</strong>}/><Col title="Compte rendu" field="description"/></DataTable></Panel>}</Stack>}
+function Hr({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  return (
+    <Stack>
+      {["overview", "employees"].includes(view) && (
+        <Panel
+          title="Collaborateurs"
+          note={`${store.employees.filter((e) => e.status === "active").length} actifs`}
+        >
+          <DataTable
+            query={query}
+            rows={store.employees}
+            empty="Aucun collaborateur"
+          >
+            <Col
+              title="Collaborateur"
+              render={(r) => (
+                <>
+                  <b>{r.fullName}</b>
+                  <small>{r.employeeNumber}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Fonction"
+              render={(r) => (
+                <>
+                  {r.jobTitle}
+                  <small>{r.department}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Contact"
+              render={(r) => (
+                <>
+                  {r.phone}
+                  <small>{r.email}</small>
+                </>
+              )}
+            />
+            <Col title="Qualifications" field="qualification" />
+            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "leave" && (
+        <Panel
+          title="Congés & absences"
+          note={`${store.leaveRequests.filter((r) => r.status === "pending").length} demandes à traiter`}
+        >
+          <DataTable
+            query={query}
+            rows={store.leaveRequests}
+            empty="Aucune demande"
+          >
+            <Col
+              title="Collaborateur"
+              render={(r) => byId(store.employees, r.employeeId)?.fullName}
+            />
+            <Col title="Type" field="leaveType" />
+            <Col title="Début" field="startDate" />
+            <Col title="Fin" field="endDate" />
+            <Col
+              title="Décision"
+              render={(r) => (
+                <Status
+                  value={r.status}
+                  options={workflow.leave}
+                  change={(status) =>
+                    post({ action: "updateLeaveStatus", id: r.id, status })
+                  }
+                />
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {["overview", "time"].includes(view) && (
+        <Panel
+          title="Temps de travail"
+          note={`${store.timeEntries.reduce((s, r) => s + Number(r.hours || 0), 0)} heures enregistrées`}
+        >
+          <DataTable
+            query={query}
+            rows={store.timeEntries}
+            empty="Aucun temps saisi"
+          >
+            <Col
+              title="Collaborateur"
+              render={(r) => byId(store.employees, r.employeeId)?.fullName}
+            />
+            <Col
+              title="Affectation"
+              render={(r) =>
+                byId(store.projects, r.projectId)?.name ||
+                byId(store.interventions, r.interventionId)?.title ||
+                "Interne"
+              }
+            />
+            <Col title="Date" field="workDate" />
+            <Col title="Heures" render={(r) => <strong>{r.hours} h</strong>} />
+            <Col title="Compte rendu" field="description" />
+          </DataTable>
+        </Panel>
+      )}
+    </Stack>
+  );
+}
 
-function Quality({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="open"?store.qualityRecords.filter(row=>row.status!=="closed"):view==="closed"?store.qualityRecords.filter(row=>row.status==="closed"):store.qualityRecords;return <Panel title="Registre qualité" note={`${rows.length} éléments affichés`}><DataTable query={query} rows={rows} empty="Aucun contrôle qualité dans cette vue"><Col title="Contrôle / action" render={r=><><b>{r.title}</b><small>{r.recordType}</small></>}/><Col title="Projet" render={r=>byId(store.projects,r.projectId)?.name||"Transverse"}/><Col title="Gravité" render={r=><Badge value={r.severity}/>} /><Col title="Responsable" field="owner"/><Col title="Échéance" field="dueDate"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.control} change={status=>post({action:"updateQualityStatus",id:r.id,status})}/>} /></DataTable></Panel>}
+function Quality({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const rows =
+    view === "open"
+      ? store.qualityRecords.filter((row) => row.status !== "closed")
+      : view === "closed"
+        ? store.qualityRecords.filter((row) => row.status === "closed")
+        : store.qualityRecords;
+  return (
+    <Panel title="Registre qualité" note={`${rows.length} éléments affichés`}>
+      <DataTable
+        query={query}
+        rows={rows}
+        empty="Aucun contrôle qualité dans cette vue"
+      >
+        <Col
+          title="Contrôle / action"
+          render={(r) => (
+            <>
+              <b>{r.title}</b>
+              <small>{r.recordType}</small>
+            </>
+          )}
+        />
+        <Col
+          title="Projet"
+          render={(r) =>
+            byId(store.projects, r.projectId)?.name || "Transverse"
+          }
+        />
+        <Col title="Gravité" render={(r) => <Badge value={r.severity} />} />
+        <Col title="Responsable" field="owner" />
+        <Col title="Échéance" field="dueDate" />
+        <Col
+          title="Workflow"
+          render={(r) => (
+            <Status
+              value={r.status}
+              options={workflow.control}
+              change={(status) =>
+                post({ action: "updateQualityStatus", id: r.id, status })
+              }
+            />
+          )}
+        />
+      </DataTable>
+    </Panel>
+  );
+}
 
-function Hse({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="critical"?store.hseEvents.filter(row=>["high","critical"].includes(String(row.severity))&&row.status!=="closed"):view==="closed"?store.hseEvents.filter(row=>row.status==="closed"):store.hseEvents;return <Panel title="Registre HSE" note={`${rows.length} éléments affichés`}><DataTable query={query} rows={rows} empty="Aucun élément HSE dans cette vue"><Col title="Événement / action" render={r=><><b>{r.title}</b><small>{r.eventType}</small></>}/><Col title="Projet" render={r=>byId(store.projects,r.projectId)?.name||"Transverse"}/><Col title="Gravité" render={r=><Badge value={r.severity}/>} /><Col title="Responsable" field="actionOwner"/><Col title="Échéance" field="dueDate"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.control} change={status=>post({action:"updateHseStatus",id:r.id,status})}/>} /></DataTable></Panel>}
+function Hse({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const rows =
+    view === "critical"
+      ? store.hseEvents.filter(
+          (row) =>
+            ["high", "critical"].includes(String(row.severity)) &&
+            row.status !== "closed",
+        )
+      : view === "closed"
+        ? store.hseEvents.filter((row) => row.status === "closed")
+        : store.hseEvents;
+  return (
+    <Panel title="Registre HSE" note={`${rows.length} éléments affichés`}>
+      <DataTable
+        query={query}
+        rows={rows}
+        empty="Aucun élément HSE dans cette vue"
+      >
+        <Col
+          title="Événement / action"
+          render={(r) => (
+            <>
+              <b>{r.title}</b>
+              <small>{r.eventType}</small>
+            </>
+          )}
+        />
+        <Col
+          title="Projet"
+          render={(r) =>
+            byId(store.projects, r.projectId)?.name || "Transverse"
+          }
+        />
+        <Col title="Gravité" render={(r) => <Badge value={r.severity} />} />
+        <Col title="Responsable" field="actionOwner" />
+        <Col title="Échéance" field="dueDate" />
+        <Col
+          title="Workflow"
+          render={(r) => (
+            <Status
+              value={r.status}
+              options={workflow.control}
+              change={(status) =>
+                post({ action: "updateHseStatus", id: r.id, status })
+              }
+            />
+          )}
+        />
+      </DataTable>
+    </Panel>
+  );
+}
 
-function Fleet({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="available"?store.fleetVehicles.filter(row=>row.status==="available"):view==="maintenance"?store.fleetVehicles.filter(row=>row.status==="maintenance"):store.fleetVehicles;return <Panel title="Véhicules & engins" note={`${rows.length} véhicules affichés`}><DataTable query={query} rows={rows} empty="Aucun véhicule dans cette vue"><Col title="Véhicule" render={r=><><b>{r.makeModel}</b><small>{r.registration}</small></>}/><Col title="Type" field="vehicleType"/><Col title="Conducteur" field="driver"/><Col title="Prochain entretien" field="nextService"/><Col title="Disponibilité" render={r=><Status value={r.status} options={workflow.fleet} change={status=>post({action:"updateFleetStatus",id:r.id,status})}/>} /></DataTable></Panel>}
+function Fleet({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const rows =
+    view === "available"
+      ? store.fleetVehicles.filter((row) => row.status === "available")
+      : view === "maintenance"
+        ? store.fleetVehicles.filter((row) => row.status === "maintenance")
+        : store.fleetVehicles;
+  return (
+    <Panel
+      title="Véhicules & engins"
+      note={`${rows.length} véhicules affichés`}
+    >
+      <DataTable
+        query={query}
+        rows={rows}
+        empty="Aucun véhicule dans cette vue"
+      >
+        <Col
+          title="Véhicule"
+          render={(r) => (
+            <>
+              <b>{r.makeModel}</b>
+              <small>{r.registration}</small>
+            </>
+          )}
+        />
+        <Col title="Type" field="vehicleType" />
+        <Col title="Conducteur" field="driver" />
+        <Col title="Prochain entretien" field="nextService" />
+        <Col
+          title="Disponibilité"
+          render={(r) => (
+            <Status
+              value={r.status}
+              options={workflow.fleet}
+              change={(status) =>
+                post({ action: "updateFleetStatus", id: r.id, status })
+              }
+            />
+          )}
+        />
+      </DataTable>
+    </Panel>
+  );
+}
 
-function Support({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){const rows=view==="open"?store.tickets.filter(row=>!["resolved","closed"].includes(String(row.status))):view==="resolved"?store.tickets.filter(row=>["resolved","closed"].includes(String(row.status))):store.tickets;return <Panel title="Tickets SAV" note={`${rows.length} tickets affichés`}><DataTable query={query} rows={rows} empty="Aucun ticket dans cette vue"><Col title="Ticket" render={r=><><b>SAV-{String(r.id).padStart(5,"0")}</b><small>{r.title}</small></>}/><Col title="Client" render={r=>byId(store.clients,r.clientId)?.company||byId(store.clients,r.clientId)?.name}/><Col title="Priorité" render={r=><Badge value={r.priority}/>} /><Col title="Affectation" field="assignedTo"/><Col title="Workflow" render={r=><Status value={r.status} options={workflow.tickets} change={status=>post({action:"updateTicketStatus",id:r.id,status})}/>} /></DataTable></Panel>}
+function Support({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const rows =
+    view === "open"
+      ? store.tickets.filter(
+          (row) => !["resolved", "closed"].includes(String(row.status)),
+        )
+      : view === "resolved"
+        ? store.tickets.filter((row) =>
+            ["resolved", "closed"].includes(String(row.status)),
+          )
+        : store.tickets;
+  return (
+    <Panel title="Tickets SAV" note={`${rows.length} tickets affichés`}>
+      <DataTable query={query} rows={rows} empty="Aucun ticket dans cette vue">
+        <Col
+          title="Ticket"
+          render={(r) => (
+            <>
+              <b>SAV-{String(r.id).padStart(5, "0")}</b>
+              <small>{r.title}</small>
+            </>
+          )}
+        />
+        <Col
+          title="Client"
+          render={(r) =>
+            byId(store.clients, r.clientId)?.company ||
+            byId(store.clients, r.clientId)?.name
+          }
+        />
+        <Col title="Priorité" render={(r) => <Badge value={r.priority} />} />
+        <Col title="Affectation" field="assignedTo" />
+        <Col
+          title="Workflow"
+          render={(r) => (
+            <Status
+              value={r.status}
+              options={workflow.tickets}
+              change={(status) =>
+                post({ action: "updateTicketStatus", id: r.id, status })
+              }
+            />
+          )}
+        />
+      </DataTable>
+    </Panel>
+  );
+}
 
 const exportResources = [
-  ["companies","Comptes entreprise","Organisations, segmentation et coordonnées"],
-  ["clients","Contacts","Contacts liés aux comptes clients"],
-  ["sites","Sites clients","Implantations et hiérarchie opérationnelle"],
-  ["projects","Projets","Budgets, avancement et responsables"],
-  ["interventions","Interventions","Planning, statuts et traçabilité terrain"],
-  ["assets","Équipements","Actifs, numéros de série et maintenance"],
-  ["hse","HSE & Qualité","Événements, contrôles et actions"],
+  [
+    "companies",
+    "Comptes entreprise",
+    "Organisations, segmentation et coordonnées",
+  ],
+  ["clients", "Contacts", "Contacts liés aux comptes clients"],
+  ["sites", "Sites clients", "Implantations et hiérarchie opérationnelle"],
+  ["projects", "Projets", "Budgets, avancement et responsables"],
+  [
+    "interventions",
+    "Interventions",
+    "Planning, statuts et traçabilité terrain",
+  ],
+  ["assets", "Équipements", "Actifs, numéros de série et maintenance"],
+  ["hse", "HSE & Qualité", "Événements, contrôles et actions"],
 ] as const;
 
-function displayDate(value:unknown){const raw=String(value||"");if(!raw)return "Jamais";const date=new Date(raw);return Number.isNaN(date.getTime())?raw:date.toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})}
-function cursorLabel(value:unknown){try{const cursor=JSON.parse(String(value||"{}")) as Record<string,number>;const entries=Object.entries(cursor);return entries.length?entries.map(([key,id])=>`${key} #${id}`).join(" · "):"Initial"}catch{return "Initial"}}
-
-function DataHub({store,query,post,view}:{store:Store;query:string;post:Post;view:string}){
-  const completed=store.syncRuns.filter(row=>row.status==="completed");
-  const processed=completed.reduce((sum,row)=>sum+Number(row.recordsWritten||0),0);
-  const errors=store.syncConnectors.filter(row=>row.status==="error").length;
-  return <Stack>
-    {view==="overview"&&<>
-      <section className="datahub-hero"><div><small>EEG DATA OPERATIONS</small><h2>Des données fiables, prêtes pour le pilotage.</h2><p>Synchronisation incrémentale par point de reprise, exports normalisés et journal complet de chaque exécution.</p></div><a href="https://developer.safetyculture.com/docs/safetyculture-exporter" target="_blank" rel="noreferrer">Benchmark SafetyCulture ↗</a></section>
-      <div className="kpis datahub-kpis"><Kpi label="Connecteurs actifs" value={String(store.syncConnectors.filter(row=>row.enabled).length)} note={`${store.syncConnectors.length} flux configurés`}/><Kpi label="Exécutions réussies" value={String(completed.length)} note={`${store.syncRuns.length} exécutions journalisées`}/><Kpi label="Enregistrements traités" value={String(processed)} note="Écriture incrémentale"/><Kpi label="Erreurs actives" value={String(errors)} note={errors?"Action requise":"Tous les flux sont sains"}/></div>
-    </>}
-    {(["overview","connectors"].includes(view))&&<section className="connector-grid">{store.syncConnectors.map(connector=>{const latest=store.syncRuns.find(run=>run.connectorId===connector.id);return <article key={connector.id} className={`connector-card ${connector.status}`}><header><div><span>↻</span><div><small>{connector.resourceGroup}</small><h3>{connector.name}</h3></div></div><Badge value={connector.status}/></header><p>{connector.description}</p><dl><div><dt>Mode</dt><dd>{connector.incremental?"Incrémental":"Complet"}</dd></div><div><dt>Cadence cible</dt><dd>{connector.schedule}</dd></div><div><dt>Dernier succès</dt><dd>{displayDate(connector.lastCompletedAt)}</dd></div><div><dt>Point de reprise</dt><dd>{cursorLabel(connector.lastCursor)}</dd></div></dl>{latest&&<div className="connector-latest"><span>{latest.message||"Exécution journalisée"}</span><b>{latest.recordsWritten||0} lignes</b></div>}<footer><button className="sync-button" disabled={!connector.enabled||connector.status==="running"} onClick={()=>post({action:"runSyncConnector",id:connector.id})}>{connector.status==="running"?"Synchronisation…":"Synchroniser"}</button><button className="toggle-button" onClick={()=>post({action:"toggleSyncConnector",id:connector.id})}>{connector.enabled?"Mettre en pause":"Activer"}</button></footer></article>})}</section>}
-    {view==="history"&&<Panel title="Journal des synchronisations" note="Traçabilité des exécutions, volumes et points de reprise"><DataTable query={query} rows={store.syncRuns} empty="Aucune synchronisation exécutée"><Col title="Flux" render={r=><><b>{byId(store.syncConnectors,r.connectorId)?.name||"Connecteur"}</b><small>{r.mode}</small></>}/><Col title="Démarrage" render={r=>displayDate(r.startedAt)}/><Col title="Fin" render={r=>displayDate(r.completedAt)}/><Col title="Volumes" render={r=><strong>{r.recordsWritten||0} lignes</strong>}/><Col title="Résultat" render={r=><><Badge value={r.status}/><small>{r.message}</small></>}/><Col title="Checkpoint" render={r=><span className="cursor-cell">{cursorLabel(r.cursor)}</span>}/></DataTable></Panel>}
-    {view==="exports"&&<>
-      <section className="export-grid">{exportResources.map(([id,name,description])=><article key={id}><span>⇩</span><div><h3>{name}</h3><p>{description}</p></div><div className="export-actions"><a href={`/api/erp/exports?resource=${id}&format=csv`}>CSV</a><a href={`/api/erp/exports?resource=${id}&format=json`}>JSON</a></div></article>)}</section>
-      <Panel title="Historique des exports" note="Chaque téléchargement est journalisé"><DataTable query={query} rows={store.exportJobs} empty="Aucun export généré"><Col title="Fichier" render={r=><><b>{r.filename}</b><small>{r.resource}</small></>}/><Col title="Format" render={r=><Badge value={r.format}/>} /><Col title="Lignes" render={r=><strong>{r.recordCount}</strong>}/><Col title="Demandé par" field="requestedBy"/><Col title="Date" render={r=>displayDate(r.completedAt)}/><Col title="Statut" render={r=><Badge value={r.status}/>} /></DataTable></Panel>
-    </>}
-  </Stack>
+function displayDate(value: unknown) {
+  const raw = String(value || "");
+  if (!raw) return "Jamais";
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime())
+    ? raw
+    : date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
-
-function NotificationCenter(){const [open,setOpen]=useState(false);const [items,setItems]=useState<Row[]>([]);const [unread,setUnread]=useState(0);const last=useRef(0);const load=useCallback(async()=>{try{const r=await fetch("/api/erp/notifications");const b=await r.json();if(!r.ok)return;const rows=(b.notifications||[]) as Row[];setItems(rows);setUnread(Number(b.unread)||0);const newest=rows.find(row=>!row.isRead);if(newest&&Number(newest.id)>last.current&&last.current&&"Notification" in window&&Notification.permission==="granted")new Notification(String(newest.title),{body:String(newest.message),icon:"/assets/exploit-logo-transparent.png"});last.current=Math.max(last.current,Number(rows[0]?.id||0))}catch{}},[]);useEffect(()=>{const initial=setTimeout(()=>void load(),0);const timer=setInterval(load,30000);return()=>{clearTimeout(initial);clearInterval(timer)}},[load]);async function toggle(){setOpen(value=>!value);if("Notification" in window&&Notification.permission==="default")await Notification.requestPermission()}async function read(id?:number){await fetch("/api/erp/notifications",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(id?{id}:{all:true})});await load()}return <div className="notification-center"><button className="notification-trigger" onClick={toggle} aria-label="Notifications">♢{unread>0&&<b>{unread}</b>}</button>{open&&<div className="notification-popover"><header><div><small>CENTRE D’ALERTES</small><h3>Notifications</h3></div>{unread>0&&<button onClick={()=>read()}>Tout lire</button>}</header><div>{items.length?items.map(item=><button className={item.isRead?"read":""} key={item.id} onClick={()=>read(item.id)}><b>{item.title}</b><span>{item.message}</span><small>{String(item.createdAt||"").replace("T"," ")}</small></button>):<p>Aucune notification</p>}</div></div>}</div>}
-
-function CompanyDossier({company,store,close,post}:{company:Row;store:Store;close:()=>void;post:Post}){
-  const contacts=store.clients.filter(row=>row.companyId===company.id);
-  const sites=store.clientSites.filter(row=>row.companyId===company.id);
-  const interventions=store.interventions.filter(row=>row.companyId===company.id);
-  const projects=store.projects.filter(row=>row.companyId===company.id);
-  const documents=store.documents.filter(row=>Number(row.companyId)===company.id||contacts.some(contact=>contact.id===row.clientId));
-  const billed=documents.filter(row=>row.kind==="invoice").reduce((sum,row)=>sum+Number(row.totalXof||0),0);
-  return <div className="modal-bg dossier-bg"><section className="company-dossier"><header><div><small>DOSSIER CLIENT EEG</small><h2>{company.name}</h2><p>{[company.category,company.industry,company.country].filter(Boolean).join(" · ")}</p></div><button onClick={close}>×</button></header><div className="dossier-summary"><Kpi label="Contacts" value={String(contacts.length)} note="Personnes rattachées"/><Kpi label="Sites" value={String(sites.length)} note="Implantations enregistrées"/><Kpi label="Interventions" value={String(interventions.length)} note={`${interventions.filter(row=>row.status!=="completed").length} ouvertes`}/><Kpi label="Facturé" value={money(billed)} note={`${documents.length} documents`}/></div><div className="dossier-meta"><div><small>ADRESSE</small><b>{company.address||"À renseigner"}</b></div><div><small>OFFRE RECOMMANDÉE</small><b>{company.recommendedOffer||"À qualifier"}</b></div><div><small>PRIORITÉ</small><Badge value={company.priority}/></div><div><small>STATUT</small><Status value={company.status} options={[["prospect","Prospect"],["client","Client"],["inactive","Inactif"]]} change={status=>post({action:"updateCompanyStatus",id:company.id,status})}/></div></div><div className="dossier-sections"><section><h3>Contacts</h3>{contacts.length?<ul>{contacts.map(contact=><li key={contact.id}><div><b>{contact.name}</b><small>{contact.jobTitle||"Fonction à qualifier"}</small></div><span>{contact.phone||contact.email||"Coordonnées à qualifier"}</span></li>)}</ul>:<p>Aucun contact rattaché.</p>}</section><section><h3>Sites clients</h3>{sites.length?<ul>{sites.map(site=><li key={site.id}><div><b>{site.name}</b><small>{site.address||site.city||"Adresse à qualifier"}</small></div><Badge value={site.status}/></li>)}</ul>:<p>Aucun site rattaché.</p>}</section><section className="dossier-wide"><h3>Projets & interventions</h3>{projects.length+interventions.length?<ul>{projects.map(project=><li key={`p-${project.id}`}><div><b>{project.name}</b><small>Projet · {project.progress}% d’avancement</small></div><Badge value={project.status}/></li>)}{interventions.map(item=><li key={`i-${item.id}`}><div><b>{item.title}</b><small>Intervention · {item.site||"Site non renseigné"}</small></div><a className="text-action" href={`/api/erp/reports/intervention/${item.id}`} target="_blank">Rapport PDF</a></li>)}</ul>:<p>Aucune opération rattachée.</p>}</section><section className="dossier-wide"><h3>Devis, factures & paiements</h3>{documents.length?<ul>{documents.map(document=><li key={document.id}><div><b>{document.number} · {document.title}</b><small>{document.kind==="invoice"?"Facture":"Devis"} · {money(document.totalXof)}</small></div><div className="row-actions"><Badge value={document.status}/><button className="text-action" onClick={()=>navigator.clipboard.writeText(`${location.origin}/pay/${document.paymentToken}`)}>Lien paiement</button></div></li>)}</ul>:<p>Aucun document commercial rattaché.</p>}</section></div></section></div>
-}
-
-function EvidenceModal({intervention,close,refresh}:{intervention:Row;close:()=>void;refresh:()=>Promise<void>}){
-  const canvas=useRef<HTMLCanvasElement>(null);const drawing=useRef(false);const [files,setFiles]=useState<Row[]>([]);const [signatures,setSignatures]=useState<Row[]>([]);const [signer,setSigner]=useState("");const [busy,setBusy]=useState("");const [notice,setNotice]=useState("");const [position,setPosition]=useState<{latitude:number;longitude:number;accuracy:number}|null>(null);const [documentKind,setDocumentKind]=useState("quote");const [documentTitle,setDocumentTitle]=useState(`Intervention · ${String(intervention.title)}`);const [amount,setAmount]=useState("");const [deposit,setDeposit]=useState("50");
-  const load=useCallback(async()=>{const [f,s]=await Promise.all([fetch(`/api/erp/files?entityType=intervention&entityId=${intervention.id}`).then(r=>r.json()),fetch(`/api/erp/signatures?entityType=intervention&entityId=${intervention.id}`).then(r=>r.json())]);setFiles(f.attachments||[]);setSignatures(s.signatures||[])},[intervention.id]);useEffect(()=>{const initial=setTimeout(()=>void load(),0);return()=>clearTimeout(initial)},[load]);
-  function point(e:ReactPointerEvent<HTMLCanvasElement>){const rect=e.currentTarget.getBoundingClientRect();return{x:(e.clientX-rect.left)*e.currentTarget.width/rect.width,y:(e.clientY-rect.top)*e.currentTarget.height/rect.height}}function start(e:ReactPointerEvent<HTMLCanvasElement>){drawing.current=true;e.currentTarget.setPointerCapture(e.pointerId);const p=point(e),ctx=e.currentTarget.getContext("2d");ctx?.beginPath();ctx?.moveTo(p.x,p.y)}function draw(e:ReactPointerEvent<HTMLCanvasElement>){if(!drawing.current)return;const p=point(e),ctx=e.currentTarget.getContext("2d");if(ctx){ctx.lineWidth=3;ctx.lineCap="round";ctx.strokeStyle="#10263d";ctx.lineTo(p.x,p.y);ctx.stroke()}}function stop(){drawing.current=false}function clear(){const c=canvas.current;c?.getContext("2d")?.clearRect(0,0,c.width,c.height)}
-  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy("upload");setNotice("");const form=new FormData(e.currentTarget);form.set("entityType","intervention");form.set("entityId",String(intervention.id));const r=await fetch("/api/erp/files",{method:"POST",body:form});const b=await r.json();setNotice(r.ok?"Pièce jointe archivée.":b.error||"Envoi impossible");if(r.ok){e.currentTarget.reset();await load()}setBusy("")}
-  function gps(eventType="arrival"){setBusy("gps");setNotice("");if(!navigator.geolocation){setNotice("Géolocalisation indisponible sur cet appareil.");setBusy("");return}navigator.geolocation.getCurrentPosition(async pos=>{const current={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy};setPosition(current);try{const r=await fetch("/api/erp/location",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({interventionId:intervention.id,eventType,...current})});const b=await r.json();setNotice(r.ok?eventType==="arrival"?"Arrivée GPS enregistrée.":"Départ GPS enregistré.":b.error||"Pointage impossible");if(r.ok)await refresh()}catch{setNotice("Réseau indisponible : conservez l’écran ouvert et réessayez.")}setBusy("")},()=>{setNotice("Autorisation GPS refusée ou position indisponible.");setBusy("")},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
-  async function sign(){if(!signer.trim()||!canvas.current){setNotice("Indiquez le nom du signataire et tracez la signature.");return}setBusy("sign");const r=await fetch("/api/erp/signatures",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({entityType:"intervention",entityId:intervention.id,signerName:signer,signerRole:"client",dataUrl:canvas.current.toDataURL("image/png"),latitude:position?.latitude,longitude:position?.longitude})});const b=await r.json();setNotice(r.ok?"Signature client scellée et horodatée.":b.error||"Signature impossible");if(r.ok){clear();setSigner("");await load()}setBusy("")}
-  async function createCommercialDocument(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy("document");setNotice("");const r=await fetch("/api/erp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"createDocumentFromIntervention",interventionId:intervention.id,kind:documentKind,title:documentTitle,totalXof:amount,depositPercent:deposit})});const b=await r.json();setNotice(r.ok?`${documentKind==="invoice"?"Facture":"Devis"} ${b.row.number} créé dans le compte client.`:b.error||"Création impossible");if(r.ok){setAmount("");await refresh()}setBusy("")}
-  return <div className="modal-bg evidence-bg"><section className="evidence-modal"><header><div><small>DOSSIER TERRAIN EEG</small><h2>{intervention.title}</h2><p>{intervention.site||"Site non renseigné"}</p></div><button onClick={close}>×</button></header>{notice&&<div className="evidence-notice">{notice}</div>}<div className="evidence-grid"><article><h3>Pointage GPS</h3><p>Enregistre une preuve de présence et met à jour le workflow.</p><div className="evidence-actions"><button onClick={()=>gps("arrival")} disabled={Boolean(busy)}>⌖ Arrivée</button><button onClick={()=>gps("departure")} disabled={Boolean(busy)}>Départ</button></div>{position&&<small>{position.latitude.toFixed(6)}, {position.longitude.toFixed(6)} · ±{Math.round(position.accuracy)} m</small>}</article><article><h3>Pièces jointes</h3><form onSubmit={upload}><input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.csv,.txt" required/><button disabled={Boolean(busy)}>{busy==="upload"?"Envoi…":"Archiver"}</button></form><ul>{files.map(file=><li key={file.id}><a href={String(file.url)} target="_blank">{file.filename}</a><span>{Math.round(Number(file.size)/1024)} Ko</span></li>)}</ul></article><article className="commercial-card"><h3>Édition client immédiate</h3><p>Crée le document directement dans le compte entreprise et le rattache à cette intervention.</p><form onSubmit={createCommercialDocument} className="quick-document-form"><select value={documentKind} onChange={e=>setDocumentKind(e.target.value)}><option value="quote">Devis</option><option value="invoice">Facture</option></select><input value={documentTitle} onChange={e=>setDocumentTitle(e.target.value)} placeholder="Objet du document" required/><input type="number" min="0" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Montant FCFA" required/><input type="number" min="0" max="100" value={deposit} onChange={e=>setDeposit(e.target.value)} placeholder="Acompte %"/><button disabled={Boolean(busy)}>{busy==="document"?"Création…":"Créer et rattacher"}</button></form></article><article><h3>Rapport automatique</h3><p>Génère un PDF EEG avec intervention, client, GPS, preuves et signature.</p><a className="report-link" href={`/api/erp/reports/intervention/${intervention.id}`} target="_blank">Télécharger le rapport PDF</a></article><article className="signature-card"><h3>Signature client</h3><input value={signer} onChange={e=>setSigner(e.target.value)} placeholder="Nom du signataire"/><canvas ref={canvas} width="650" height="180" onPointerDown={start} onPointerMove={draw} onPointerUp={stop} onPointerCancel={stop}/><div className="evidence-actions"><button onClick={clear}>Effacer</button><button onClick={sign} disabled={Boolean(busy)}>{busy==="sign"?"Scellement…":"Signer"}</button></div><small>{signatures.length} signature(s) enregistrée(s)</small></article></div></section></div>
-}
-
-function AiAssistant(){const [ready,setReady]=useState<boolean|null>(null);const [model,setModel]=useState("");const [input,setInput]=useState("");const [messages,setMessages]=useState<{role:string;content:string}[]>([]);const [conversationId,setConversationId]=useState<number>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");useEffect(()=>{void fetch("/api/erp/ai").then(r=>r.json()).then(body=>{setReady(Boolean(body.ready));setModel(body.model||"")}).catch(()=>setReady(false))},[]);async function send(e:FormEvent){e.preventDefault();const question=input.trim();if(!question||busy)return;setMessages(rows=>[...rows,{role:"user",content:question}]);setInput("");setBusy(true);setError("");const r=await fetch("/api/erp/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:question,conversationId})});const b=await r.json();if(r.ok){setConversationId(b.conversationId);setMessages(rows=>[...rows,{role:"assistant",content:b.answer}])}else setError(b.error||"Assistant indisponible");setBusy(false)}return <section className="ai-workspace"><aside><span>✦</span><small>EEG INTELLIGENCE</small><h2>Votre copilote opérationnel</h2><p>Interrogez les indicateurs projets, ventes, finances, stocks, SAV et HSE sans exposer les dossiers complets.</p><div className={ready?"ai-ready":"ai-setup"}><b>{ready?"Assistant actif":"Activation requise"}</b><span>{ready?`Modèle ${model}`:"Clé OpenAI serveur absente"}</span></div><ul><li>Résumer les alertes critiques</li><li>Analyser la marge opérationnelle</li><li>Prioriser les interventions</li><li>Préparer une note de direction</li></ul></aside><div className="ai-chat"><div className="ai-messages">{!messages.length&&<div className="ai-empty"><b>Bonjour, je suis EEG AI.</b><span>Exemple : « Quels sont les principaux risques opérationnels aujourd’hui ? »</span></div>}{messages.map((message,index)=><article className={message.role} key={index}><small>{message.role==="user"?"VOUS":"EEG AI"}</small><p>{message.content}</p></article>)}{busy&&<article className="assistant"><small>EEG AI</small><p>Analyse des indicateurs…</p></article>}</div>{error&&<div className="crm-error">{error}</div>}<form onSubmit={send}><textarea value={input} onChange={e=>setInput(e.target.value)} placeholder="Posez une question sur les opérations EEG…" rows={3}/><button disabled={!ready||busy}>{busy?"Analyse…":"Envoyer →"}</button></form><small>Les réponses IA doivent être validées avant décision contractuelle, comptable ou HSE.</small></div></section>}
-
-type Post=(payload:Record<string,unknown>)=>Promise<boolean>;
-const workflow={sales:[["draft","Brouillon"],["confirmed","Confirmée"],["in_progress","En cours"],["delivered","Livrée"],["cancelled","Annulée"]],purchases:[["draft","Brouillon"],["approved","Approuvée"],["ordered","Commandée"],["received","Réceptionnée"],["cancelled","Annulée"]],documents:[["draft","Brouillon"],["sent","Envoyé"],["accepted","Accepté"],["paid","Payé"],["cancelled","Annulé"]],tasks:[["todo","À faire"],["in_progress","En cours"],["blocked","Bloquée"],["done","Terminée"]],interventions:[["planned","Planifiée"],["assigned","Affectée"],["on_site","Sur site"],["completed","Terminée"],["cancelled","Annulée"]],expenses:[["pending","À valider"],["approved","Approuvée"],["paid","Payée"],["rejected","Rejetée"]],leave:[["pending","À valider"],["approved","Approuvé"],["rejected","Refusé"],["cancelled","Annulé"]],control:[["open","Ouvert"],["in_progress","En traitement"],["verified","Vérifié"],["closed","Clôturé"]],fleet:[["available","Disponible"],["assigned","Affecté"],["maintenance","Maintenance"],["unavailable","Indisponible"]],tickets:[["open","Ouvert"],["assigned","Affecté"],["in_progress","En traitement"],["resolved","Résolu"],["closed","Clôturé"]]} as Record<string,Option[]>;
-
-function formConfigs(s:Store):Record<string,FormConfig>{
-  const companies=s.companies.map(r=>[String(r.id),String(r.name)] as Option), clients=s.clients.map(c=>[String(c.id),`${c.company||"Particulier"} · ${c.name}`] as Option), sites=s.clientSites.map(r=>[String(r.id),`${byId(s.companies,r.companyId)?.name||"Compte"} · ${r.name}`] as Option), projects=s.projects.map(r=>[String(r.id),r.name] as Option), suppliers=s.suppliers.map(r=>[String(r.id),String(r.name)] as Option), employees=s.employees.map(r=>[String(r.id),String(r.fullName)] as Option), deals=s.deals.map(r=>[String(r.id),r.title] as Option), interventions=s.interventions.map(r=>[String(r.id),String(r.title)] as Option), accounts=s.ledgerAccounts.map(r=>[String(r.id),`${r.code} · ${r.name}`] as Option);
-  return {
-    company:{title:"Nouveau compte entreprise",action:"createCompany",submit:"Compte entreprise",fields:[f("name","Raison sociale","text",true),f("tier","Tier / segment"),f("category","Catégorie"),f("industry","Secteur d’activité"),f("website","Site web","url"),f("address","Adresse","textarea"),f("country","Pays","text",false,"","Sénégal"),select("priority","Priorité",[["normal","Normale"],["medium","Moyenne"],["high","Haute"],["critical","Critique"]]),select("status","Statut",[["prospect","Prospect"],["client","Client"],["inactive","Inactif"]]),f("recommendedOffer","Offre recommandée","textarea"),f("notes","Notes","textarea")]},
-    client:{title:"Nouveau contact client",action:"createClient",submit:"Contact",fields:[select("companyId","Compte entreprise",companies),f("name","Nom du contact","text",true),f("jobTitle","Fonction"),f("email","E-mail","email"),f("secondaryEmail","E-mail secondaire","email"),f("phone","Téléphone"),select("status","Statut",[["prospect","Prospect"],["client","Client"],["inactive","Inactif"]])]},
-    site:{title:"Nouveau site client",action:"createClientSite",submit:"Site client",fields:[select("companyId","Compte entreprise",companies,true),select("primaryContactId","Contact principal",clients),f("name","Nom du site","text",true),f("address","Adresse","textarea"),f("city","Ville"),f("country","Pays","text",false,"","Sénégal")]},
-    deal:{title:"Nouvelle opportunité",action:"createDeal",submit:"Opportunité",fields:[select("clientId","Client",clients,true),f("title","Intitulé","text",true),f("valueXof","Valeur estimée (FCFA)","number"),f("nextAction","Prochaine action")]},
-    salesOrder:{title:"Nouvelle commande client",action:"createSalesOrder",submit:"Commande",fields:[select("clientId","Client",clients,true),select("dealId","Opportunité",deals),f("title","Objet","text",true),f("totalXof","Montant (FCFA)","number",true),f("deliveryDate","Date de livraison","date")]},
-    document:{title:"Nouveau devis ou facture",action:"createDocument",submit:"Devis / facture",fields:[select("kind","Type",[["quote","Devis"],["invoice","Facture"]],true),select("clientId","Client",clients,true),select("dealId","Opportunité",deals),f("title","Objet","text",true),f("totalXof","Montant (FCFA)","number",true),f("depositPercent","Acompte (%)","number",false,"","50"),f("dueDate","Échéance","date"),f("notes","Notes","textarea")]},
-    supplier:{title:"Nouveau fournisseur",action:"createSupplier",submit:"Fournisseur",fields:[f("name","Raison sociale","text",true),f("contactName","Contact"),f("phone","Téléphone"),f("email","E-mail","email"),f("taxId","NINEA / identifiant fiscal")]},
-    purchaseOrder:{title:"Nouvelle commande fournisseur",action:"createPurchaseOrder",submit:"Commande achat",fields:[select("supplierId","Fournisseur",suppliers,true),select("projectId","Projet",projects),f("title","Objet","text",true),f("totalXof","Montant (FCFA)","number",true),f("expectedDate","Réception attendue","date")]},
-    project:{title:"Nouveau projet",action:"createProject",submit:"Projet",fields:[select("clientId","Client",clients,true),f("name","Nom du projet","text",true),f("manager","Chef de projet"),f("budgetXof","Budget (FCFA)","number"),f("deadline","Échéance","date")]},
-    task:{title:"Nouvelle tâche",action:"createTask",submit:"Tâche",fields:[select("projectId","Projet",projects,true),f("title","Tâche","text",true),f("assignee","Responsable"),f("plannedHours","Charge prévue (heures)","number"),f("dueDate","Échéance","date")]},
-    intervention:{title:"Planifier une intervention",action:"createIntervention",submit:"Intervention",fields:[select("clientId","Contact client",clients,true),select("siteId","Site client",sites),select("projectId","Projet",projects),f("title","Objet","text",true),select("interventionType","Type",[["preventive","Préventive"],["corrective","Corrective"],["curative","Curative"],["installation","Installation"]]),select("priority","Priorité",[["normal","Normale"],["high","Haute"],["critical","Critique"]]),f("technician","Technicien / équipe"),f("scheduledAt","Date et heure","datetime-local"),f("site","Site libre (si non enregistré)") ]},
-    asset:{title:"Ajouter un équipement",action:"createAsset",submit:"Équipement",fields:[select("clientId","Client",clients,true),f("name","Équipement","text",true),f("serialNumber","N° de série"),f("location","Localisation"),select("maintenancePlan","Plan",[["preventive","Préventif"],["condition-based","Conditionnel"],["regulatory","Réglementaire"]]),f("nextMaintenance","Prochaine maintenance","date")]},
-    workOrder:{title:"Nouvel ordre de travail",action:"createWorkOrder",submit:"Ordre de travail",fields:[select("projectId","Projet",projects),f("title","Objet","text",true),f("plannedStart","Début prévu","date"),f("plannedEnd","Fin prévue","date")]},
-    inventory:{title:"Nouvel article",action:"createInventoryItem",submit:"Article",fields:[f("sku","Référence / SKU"),f("name","Désignation","text",true),select("category","Catégorie",[["Pièce","Pièce"],["Consommable","Consommable"],["Conteneur","Conteneur"],["Panneau","Panneau"],["Réservoir","Réservoir"],["Équipement","Équipement"]]),f("quantity","Quantité","number"),f("minimumStock","Seuil minimum","number"),f("unit","Unité","text",false,"","unité"),f("location","Emplacement")]},
-    expense:{title:"Nouvelle dépense",action:"createExpense",submit:"Dépense",fields:[select("projectId","Projet",projects),select("supplierId","Fournisseur",suppliers),select("category","Catégorie",[["Achats","Achats"],["Sous-traitance","Sous-traitance"],["Transport","Transport"],["Main d’œuvre","Main d’œuvre"],["Frais généraux","Frais généraux"],["Divers","Divers"]]),f("label","Libellé","text",true),f("amountXof","Montant (FCFA)","number",true),f("expenseDate","Date","date",true)]},
-    account:{title:"Nouveau compte",action:"createLedgerAccount",submit:"Compte",fields:[f("code","Numéro de compte","text",true),f("name","Intitulé","text",true),select("accountType","Nature",[["asset","Actif"],["liability","Passif"],["equity","Capitaux propres"],["revenue","Produit"],["expense","Charge"]],true)]},
-    journal:{title:"Nouvelle écriture équilibrée",action:"createJournalEntry",submit:"Écriture",fields:[f("entryDate","Date","date",true),f("label","Libellé","text",true),f("reference","Référence"),f("amountXof","Montant (FCFA)","number",true),select("debitAccountId","Compte au débit",accounts,true),select("creditAccountId","Compte au crédit",accounts,true),select("projectId","Projet",projects),select("clientId","Client",clients),select("supplierId","Fournisseur",suppliers),f("memo","Mémo","textarea")]},
-    employee:{title:"Nouveau collaborateur",action:"createEmployee",submit:"Collaborateur",fields:[f("employeeNumber","Matricule"),f("fullName","Nom complet","text",true),f("jobTitle","Fonction"),select("department","Département",[["Direction","Direction"],["Commercial","Commercial"],["Études","Études"],["Projets","Projets"],["Maintenance","Maintenance"],["Chantier","Chantier"],["HSE","HSE"],["Administration","Administration"]]),f("phone","Téléphone"),f("email","E-mail","email"),f("qualification","Qualifications / habilitations","textarea")]},
-    timeEntry:{title:"Saisie de temps",action:"createTimeEntry",submit:"Temps",fields:[select("employeeId","Collaborateur",employees,true),select("projectId","Projet",projects),select("interventionId","Intervention",interventions),f("workDate","Date","date",true),f("hours","Nombre d’heures","number",true),f("description","Travaux réalisés","textarea")]},
-    leave:{title:"Demande de congé",action:"createLeaveRequest",submit:"Congé",fields:[select("employeeId","Collaborateur",employees,true),select("leaveType","Type",[["annual","Congé annuel"],["sick","Maladie"],["training","Formation"],["other","Autre"]]),f("startDate","Début","date",true),f("endDate","Fin","date",true)]},
-    quality:{title:"Nouvel élément qualité",action:"createQualityRecord",submit:"Contrôle",fields:[select("projectId","Projet",projects),select("recordType","Type",[["inspection","Inspection"],["non-conformity","Non-conformité"],["audit","Audit"],["corrective-action","Action corrective"]]),f("title","Objet","text",true),select("severity","Gravité",[["low","Faible"],["medium","Moyenne"],["high","Élevée"],["critical","Critique"]]),f("owner","Responsable"),f("dueDate","Échéance","date")]},
-    hse:{title:"Nouvel élément HSE",action:"createHseEvent",submit:"Événement HSE",fields:[select("projectId","Projet",projects),select("eventType","Type",[["inspection","Inspection"],["audit","Audit"],["incident","Incident"],["near-miss","Near Miss"],["work-permit","Permis de travail"],["corrective-action","Action corrective"]]),f("title","Objet","text",true),select("severity","Gravité",[["low","Faible"],["medium","Moyenne"],["high","Élevée"],["critical","Critique"]]),f("actionOwner","Responsable"),f("dueDate","Échéance","date")]},
-    vehicle:{title:"Nouveau véhicule",action:"createFleetVehicle",submit:"Véhicule",fields:[f("registration","Immatriculation","text",true),f("makeModel","Marque et modèle","text",true),select("vehicleType","Type",[["utility","Utilitaire"],["truck","Camion"],["car","Véhicule léger"],["machine","Engin"]]),f("driver","Conducteur / responsable"),f("nextService","Prochain entretien","date")]},
-    ticket:{title:"Nouveau ticket SAV",action:"createTicket",submit:"Ticket",fields:[select("clientId","Client",clients,true),f("title","Objet","text",true),f("description","Description","textarea"),select("priority","Priorité",[["normal","Normale"],["high","Haute"],["critical","Critique"]]),f("assignedTo","Affecté à")]},
+function cursorLabel(value: unknown) {
+  try {
+    const cursor = JSON.parse(String(value || "{}")) as Record<string, number>;
+    const entries = Object.entries(cursor);
+    return entries.length
+      ? entries.map(([key, id]) => `${key} #${id}`).join(" · ")
+      : "Initial";
+  } catch {
+    return "Initial";
   }
 }
 
-function f(name:string,labelText:string,type="text",required=false,placeholder="",defaultValue=""):Field{return{name,label:labelText,type,required,placeholder,defaultValue}}
-function select(name:string,labelText:string,options:Option[],required=false):Field{return{name,label:labelText,type:"select",options,required}}
+function DataHub({
+  store,
+  query,
+  post,
+  view,
+}: {
+  store: Store;
+  query: string;
+  post: Post;
+  view: string;
+}) {
+  const completed = store.syncRuns.filter((row) => row.status === "completed");
+  const processed = completed.reduce(
+    (sum, row) => sum + Number(row.recordsWritten || 0),
+    0,
+  );
+  const errors = store.syncConnectors.filter(
+    (row) => row.status === "error",
+  ).length;
+  return (
+    <Stack>
+      {view === "overview" && (
+        <>
+          <section className="datahub-hero">
+            <div>
+              <small>EEG DATA OPERATIONS</small>
+              <h2>Des données fiables, prêtes pour le pilotage.</h2>
+              <p>
+                Synchronisation incrémentale par point de reprise, exports
+                normalisés et journal complet de chaque exécution.
+              </p>
+            </div>
+            <a
+              href="https://developer.safetyculture.com/docs/safetyculture-exporter"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Benchmark SafetyCulture ↗
+            </a>
+          </section>
+          <div className="kpis datahub-kpis">
+            <Kpi
+              label="Connecteurs actifs"
+              value={String(
+                store.syncConnectors.filter((row) => row.enabled).length,
+              )}
+              note={`${store.syncConnectors.length} flux configurés`}
+            />
+            <Kpi
+              label="Exécutions réussies"
+              value={String(completed.length)}
+              note={`${store.syncRuns.length} exécutions journalisées`}
+            />
+            <Kpi
+              label="Enregistrements traités"
+              value={String(processed)}
+              note="Écriture incrémentale"
+            />
+            <Kpi
+              label="Erreurs actives"
+              value={String(errors)}
+              note={errors ? "Action requise" : "Tous les flux sont sains"}
+            />
+          </div>
+        </>
+      )}
+      {["overview", "connectors"].includes(view) && (
+        <section className="connector-grid">
+          {store.syncConnectors.map((connector) => {
+            const latest = store.syncRuns.find(
+              (run) => run.connectorId === connector.id,
+            );
+            return (
+              <article
+                key={connector.id}
+                className={`connector-card ${connector.status}`}
+              >
+                <header>
+                  <div>
+                    <span>↻</span>
+                    <div>
+                      <small>{connector.resourceGroup}</small>
+                      <h3>{connector.name}</h3>
+                    </div>
+                  </div>
+                  <Badge value={connector.status} />
+                </header>
+                <p>{connector.description}</p>
+                <dl>
+                  <div>
+                    <dt>Mode</dt>
+                    <dd>{connector.incremental ? "Incrémental" : "Complet"}</dd>
+                  </div>
+                  <div>
+                    <dt>Cadence cible</dt>
+                    <dd>{connector.schedule}</dd>
+                  </div>
+                  <div>
+                    <dt>Dernier succès</dt>
+                    <dd>{displayDate(connector.lastCompletedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Point de reprise</dt>
+                    <dd>{cursorLabel(connector.lastCursor)}</dd>
+                  </div>
+                </dl>
+                {latest && (
+                  <div className="connector-latest">
+                    <span>{latest.message || "Exécution journalisée"}</span>
+                    <b>{latest.recordsWritten || 0} lignes</b>
+                  </div>
+                )}
+                <footer>
+                  <button
+                    className="sync-button"
+                    disabled={
+                      !connector.enabled || connector.status === "running"
+                    }
+                    onClick={() =>
+                      post({ action: "runSyncConnector", id: connector.id })
+                    }
+                  >
+                    {connector.status === "running"
+                      ? "Synchronisation…"
+                      : "Synchroniser"}
+                  </button>
+                  <button
+                    className="toggle-button"
+                    onClick={() =>
+                      post({ action: "toggleSyncConnector", id: connector.id })
+                    }
+                  >
+                    {connector.enabled ? "Mettre en pause" : "Activer"}
+                  </button>
+                </footer>
+              </article>
+            );
+          })}
+        </section>
+      )}
+      {view === "history" && (
+        <Panel
+          title="Journal des synchronisations"
+          note="Traçabilité des exécutions, volumes et points de reprise"
+        >
+          <DataTable
+            query={query}
+            rows={store.syncRuns}
+            empty="Aucune synchronisation exécutée"
+          >
+            <Col
+              title="Flux"
+              render={(r) => (
+                <>
+                  <b>
+                    {byId(store.syncConnectors, r.connectorId)?.name ||
+                      "Connecteur"}
+                  </b>
+                  <small>{r.mode}</small>
+                </>
+              )}
+            />
+            <Col title="Démarrage" render={(r) => displayDate(r.startedAt)} />
+            <Col title="Fin" render={(r) => displayDate(r.completedAt)} />
+            <Col
+              title="Volumes"
+              render={(r) => <strong>{r.recordsWritten || 0} lignes</strong>}
+            />
+            <Col
+              title="Résultat"
+              render={(r) => (
+                <>
+                  <Badge value={r.status} />
+                  <small>{r.message}</small>
+                </>
+              )}
+            />
+            <Col
+              title="Checkpoint"
+              render={(r) => (
+                <span className="cursor-cell">{cursorLabel(r.cursor)}</span>
+              )}
+            />
+          </DataTable>
+        </Panel>
+      )}
+      {view === "exports" && (
+        <>
+          <section className="export-grid">
+            {exportResources.map(([id, name, description]) => (
+              <article key={id}>
+                <span>⇩</span>
+                <div>
+                  <h3>{name}</h3>
+                  <p>{description}</p>
+                </div>
+                <div className="export-actions">
+                  <a href={`/api/erp/exports?resource=${id}&format=csv`}>CSV</a>
+                  <a href={`/api/erp/exports?resource=${id}&format=json`}>
+                    JSON
+                  </a>
+                </div>
+              </article>
+            ))}
+          </section>
+          <Panel
+            title="Historique des exports"
+            note="Chaque téléchargement est journalisé"
+          >
+            <DataTable
+              query={query}
+              rows={store.exportJobs}
+              empty="Aucun export généré"
+            >
+              <Col
+                title="Fichier"
+                render={(r) => (
+                  <>
+                    <b>{r.filename}</b>
+                    <small>{r.resource}</small>
+                  </>
+                )}
+              />
+              <Col title="Format" render={(r) => <Badge value={r.format} />} />
+              <Col
+                title="Lignes"
+                render={(r) => <strong>{r.recordCount}</strong>}
+              />
+              <Col title="Demandé par" field="requestedBy" />
+              <Col title="Date" render={(r) => displayDate(r.completedAt)} />
+              <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+            </DataTable>
+          </Panel>
+        </>
+      )}
+    </Stack>
+  );
+}
 
-function FormModal({config,close,post}:{config:FormConfig;close:()=>void;post:Post}){const [busy,setBusy]=useState(false);async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);const data=Object.fromEntries(new FormData(e.currentTarget).entries());const ok=await post({action:config.action,...data});if(!ok)setBusy(false)}return <div className="modal-bg" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="modal erp-modal"><header><div><small>NOUVEL ENREGISTREMENT</small><h2>{config.title}</h2></div><button onClick={close}>×</button></header><form onSubmit={submit} className="crm-form erp-form">{config.fields.map(field=><label key={field.name}>{field.label}{field.type==="select"?<select name={field.name} required={field.required} defaultValue=""><option value="">Sélectionner</option>{field.options?.map(([value,text])=><option key={value} value={value}>{text}</option>)}</select>:field.type==="textarea"?<textarea name={field.name} rows={4} required={field.required} placeholder={field.placeholder}/>:<input name={field.name} type={field.type} required={field.required} placeholder={field.placeholder} defaultValue={field.defaultValue} min={field.type==="number"?0:undefined}/>}</label>)}<button className="submit" disabled={busy}>{busy?"Enregistrement…":config.submit}</button></form></section></div>}
+function NotificationCenter() {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<Row[]>([]);
+  const [unread, setUnread] = useState(0);
+  const last = useRef(0);
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/erp/notifications");
+      const b = await r.json();
+      if (!r.ok) return;
+      const rows = (b.notifications || []) as Row[];
+      setItems(rows);
+      setUnread(Number(b.unread) || 0);
+      const newest = rows.find((row) => !row.isRead);
+      if (
+        newest &&
+        Number(newest.id) > last.current &&
+        last.current &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      )
+        new Notification(String(newest.title), {
+          body: String(newest.message),
+          icon: "/assets/exploit-logo-transparent.png",
+        });
+      last.current = Math.max(last.current, Number(rows[0]?.id || 0));
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const initial = setTimeout(() => void load(), 0);
+    const timer = setInterval(load, 30000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, [load]);
+  async function toggle() {
+    setOpen((value) => !value);
+    if ("Notification" in window && Notification.permission === "default")
+      await Notification.requestPermission();
+  }
+  async function read(id?: number) {
+    await fetch("/api/erp/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(id ? { id } : { all: true }),
+    });
+    await load();
+  }
+  return (
+    <div className="notification-center">
+      <button
+        className="notification-trigger"
+        onClick={toggle}
+        aria-label="Notifications"
+      >
+        ♢{unread > 0 && <b>{unread}</b>}
+      </button>
+      {open && (
+        <div className="notification-popover">
+          <header>
+            <div>
+              <small>CENTRE D’ALERTES</small>
+              <h3>Notifications</h3>
+            </div>
+            {unread > 0 && <button onClick={() => read()}>Tout lire</button>}
+          </header>
+          <div>
+            {items.length ? (
+              items.map((item) => (
+                <button
+                  className={item.isRead ? "read" : ""}
+                  key={item.id}
+                  onClick={() => read(item.id)}
+                >
+                  <b>{item.title}</b>
+                  <span>{item.message}</span>
+                  <small>
+                    {String(item.createdAt || "").replace("T", " ")}
+                  </small>
+                </button>
+              ))
+            ) : (
+              <p>Aucune notification</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
-function Stack({children}:{children:ReactNode}){return <div className="erp-stack">{children}</div>}
-function Panel({title,note,children}:{title:string;note:string;children:ReactNode}){return <section className="erp-panel"><div className="erp-panel-head"><div><small>EEG OPERATIONS</small><h2>{title}</h2></div><span>{note}</span></div>{children}</section>}
-function Kpi({label:caption,value,note}:{label:string;value:string;note:string}){return <article className="kpi"><small>{caption}</small><strong>{value}</strong><span>{note}</span></article>}
-function Attention({title,value,target,navigate}:{title:string;value:number;target:string;navigate:(s:string)=>void}){return <button onClick={()=>navigate(target)}><b>{value}</b><span>{title}</span><i>→</i></button>}
-function Badge({value}:{value:unknown}){return <span className={`erp-badge ${value}`}>{label(value)}</span>}
-function Status({value,options,change}:{value:unknown;options:Option[];change:(s:string)=>void}){return <select className="erp-status" value={String(value)} onChange={e=>change(e.target.value)}>{options.map(([v,t])=><option value={v} key={v}>{t}</option>)}</select>}
-function filter(rows:Row[],query:string){const q=query.trim().toLowerCase();return q?rows.filter(row=>JSON.stringify(row).toLowerCase().includes(q)):rows}
+function CompanyDossier({
+  company,
+  store,
+  close,
+  post,
+  quote,
+}: {
+  company: Row;
+  store: Store;
+  close: () => void;
+  post: Post;
+  quote: (clientId: number) => void;
+}) {
+  const contacts = store.clients.filter((row) => row.companyId === company.id);
+  const sites = store.clientSites.filter((row) => row.companyId === company.id);
+  const interventions = store.interventions.filter(
+    (row) => row.companyId === company.id,
+  );
+  const projects = store.projects.filter((row) => row.companyId === company.id);
+  const documents = store.documents.filter(
+    (row) =>
+      Number(row.companyId) === company.id ||
+      contacts.some((contact) => contact.id === row.clientId),
+  );
+  const billed = documents
+    .filter((row) => row.kind === "invoice")
+    .reduce((sum, row) => sum + Number(row.totalXof || 0), 0);
+  return (
+    <div className="modal-bg dossier-bg">
+      <section className="company-dossier">
+        <header>
+          <div>
+            <small>DOSSIER CLIENT EEG</small>
+            <h2>{company.name}</h2>
+            <p>
+              {[company.category, company.industry, company.country]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+          <div className="dossier-head-actions">
+            {contacts.length > 0 && (
+              <button
+                className="create-quote"
+                onClick={() => quote(contacts[0].id)}
+              >
+                + Créer un devis
+              </button>
+            )}
+            <button onClick={close}>×</button>
+          </div>
+        </header>
+        <div className="dossier-summary">
+          <Kpi
+            label="Contacts"
+            value={String(contacts.length)}
+            note="Personnes rattachées"
+          />
+          <Kpi
+            label="Sites"
+            value={String(sites.length)}
+            note="Implantations enregistrées"
+          />
+          <Kpi
+            label="Interventions"
+            value={String(interventions.length)}
+            note={`${interventions.filter((row) => row.status !== "completed").length} ouvertes`}
+          />
+          <Kpi
+            label="Facturé"
+            value={money(billed)}
+            note={`${documents.length} documents`}
+          />
+        </div>
+        <div className="dossier-meta">
+          <div>
+            <small>ADRESSE</small>
+            <b>{company.address || "À renseigner"}</b>
+          </div>
+          <div>
+            <small>OFFRE RECOMMANDÉE</small>
+            <b>{company.recommendedOffer || "À qualifier"}</b>
+          </div>
+          <div>
+            <small>PRIORITÉ</small>
+            <Badge value={company.priority} />
+          </div>
+          <div>
+            <small>STATUT</small>
+            <Status
+              value={company.status}
+              options={[
+                ["prospect", "Prospect"],
+                ["client", "Client"],
+                ["inactive", "Inactif"],
+              ]}
+              change={(status) =>
+                post({ action: "updateCompanyStatus", id: company.id, status })
+              }
+            />
+          </div>
+        </div>
+        <div className="dossier-sections">
+          <section>
+            <h3>Contacts</h3>
+            {contacts.length ? (
+              <ul>
+                {contacts.map((contact) => (
+                  <li key={contact.id}>
+                    <div>
+                      <b>{contact.name}</b>
+                      <small>
+                        {contact.jobTitle || "Fonction à qualifier"}
+                      </small>
+                    </div>
+                    <span>
+                      {contact.phone ||
+                        contact.email ||
+                        "Coordonnées à qualifier"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Aucun contact rattaché.</p>
+            )}
+          </section>
+          <section>
+            <h3>Sites clients</h3>
+            {sites.length ? (
+              <ul>
+                {sites.map((site) => (
+                  <li key={site.id}>
+                    <div>
+                      <b>{site.name}</b>
+                      <small>
+                        {site.address || site.city || "Adresse à qualifier"}
+                      </small>
+                    </div>
+                    <Badge value={site.status} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Aucun site rattaché.</p>
+            )}
+          </section>
+          <section className="dossier-wide">
+            <h3>Projets & interventions</h3>
+            {projects.length + interventions.length ? (
+              <ul>
+                {projects.map((project) => (
+                  <li key={`p-${project.id}`}>
+                    <div>
+                      <b>{project.name}</b>
+                      <small>Projet · {project.progress}% d’avancement</small>
+                    </div>
+                    <Badge value={project.status} />
+                  </li>
+                ))}
+                {interventions.map((item) => (
+                  <li key={`i-${item.id}`}>
+                    <div>
+                      <b>{item.title}</b>
+                      <small>
+                        Intervention · {item.site || "Site non renseigné"}
+                      </small>
+                    </div>
+                    <a
+                      className="text-action"
+                      href={`/api/erp/reports/intervention/${item.id}`}
+                      target="_blank"
+                    >
+                      Rapport PDF
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Aucune opération rattachée.</p>
+            )}
+          </section>
+          <section className="dossier-wide">
+            <h3>Devis, factures & paiements</h3>
+            {documents.length ? (
+              <ul>
+                {documents.map((document) => (
+                  <li key={document.id}>
+                    <div>
+                      <b>
+                        {document.number} · {document.title}
+                      </b>
+                      <small>
+                        {document.kind === "invoice" ? "Facture" : "Devis"} ·{" "}
+                        {money(document.totalXof)}
+                      </small>
+                    </div>
+                    <div className="row-actions">
+                      <Badge value={document.status} />
+                      {document.kind === "quote" && (
+                        <button
+                          className="text-action"
+                          onClick={() =>
+                            navigator.clipboard.writeText(
+                              `${location.origin}/quote/${document.paymentToken}`,
+                            )
+                          }
+                        >
+                          Portail devis
+                        </button>
+                      )}
+                      <button
+                        className="text-action"
+                        onClick={() =>
+                          navigator.clipboard.writeText(
+                            `${location.origin}/pay/${document.paymentToken}`,
+                          )
+                        }
+                      >
+                        Lien paiement
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Aucun document commercial rattaché.</p>
+            )}
+          </section>
+        </div>
+      </section>
+    </div>
+  );
+}
 
-type Column = { title:string; field?:string; render?:(row:Row)=>ReactNode };
-function Col(props:Column){void props;return null}
-function DataTable({rows,query,empty,children}:{rows:Row[];query:string;empty:string;children:ReactNode}){const columns=(Array.isArray(children)?children:[children]).filter(Boolean).map(child=>(child as {props:Column}).props);const visible=filter(rows,query);return <div className="table-wrap erp-table"><table><thead><tr>{columns.map((c,i)=><th key={`${c.title}-${i}`}>{c.title}</th>)}</tr></thead><tbody>{visible.map(row=><tr key={row.id}>{columns.map((c,i)=><td key={`${row.id}-${i}`}>{c.render?c.render(row):label(row[c.field||""])}</td>)}</tr>)}</tbody></table>{!visible.length&&<div className="empty">{empty}</div>}</div>}
+type InspectionData = {
+  templates: Row[];
+  items: Row[];
+  assets: Row[];
+  runs: Row[];
+  responses: Row[];
+};
+
+function InspectionChecklist({
+  intervention,
+  onNotice,
+  refresh,
+}: {
+  intervention: Row;
+  onNotice: (message: string) => void;
+  refresh: () => Promise<void>;
+}) {
+  const [data, setData] = useState<InspectionData>({
+    templates: [],
+    items: [],
+    assets: [],
+    runs: [],
+    responses: [],
+  });
+  const [answers, setAnswers] = useState<
+    Record<number, { result: string; observation: string }>
+  >({});
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const response = await fetch(
+      `/api/erp/inspections?interventionId=${intervention.id}`,
+    );
+    const body = await response.json();
+    if (response.ok) setData(body);
+    else onNotice(body.error || "Impossible de charger la checklist.");
+  }, [intervention.id, onNotice]);
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
+  const openRun = data.runs.find((run) => run.status === "in_progress");
+  const latest = data.runs.find((run) => run.status === "completed");
+  const activeItems = openRun
+    ? data.items.filter((item) => item.templateId === openRun.templateId)
+    : [];
+  const activeAsset = openRun
+    ? byId(data.assets, openRun.assetId)
+    : latest
+      ? byId(data.assets, latest.assetId)
+      : undefined;
+  async function startInspection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    const values = Object.fromEntries(
+      new FormData(event.currentTarget).entries(),
+    );
+    const response = await fetch("/api/erp/inspections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "startInspection",
+        interventionId: intervention.id,
+        ...values,
+      }),
+    });
+    const body = await response.json();
+    onNotice(
+      response.ok
+        ? "Checklist réglementaire ouverte. Les résultats seront verrouillés à la clôture."
+        : body.error || "Ouverture impossible",
+    );
+    if (response.ok) {
+      setAnswers({});
+      await load();
+      await refresh();
+    }
+    setBusy(false);
+  }
+  async function completeInspection() {
+    if (!openRun) return;
+    setBusy(true);
+    const response = await fetch("/api/erp/inspections", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "completeInspection",
+        runId: openRun.id,
+        responses: activeItems.map((item) => ({
+          itemId: item.id,
+          result: answers[item.id]?.result || "",
+          observation: answers[item.id]?.observation || "",
+        })),
+      }),
+    });
+    const body = await response.json();
+    onNotice(
+      response.ok
+        ? `Contrôle clôturé et verrouillé · verdict ${label(body.verdict)} · prochaine échéance ${String(body.nextDueDate).slice(0, 10)}.`
+        : body.error || "Clôture impossible",
+    );
+    if (response.ok) {
+      await load();
+      await refresh();
+    }
+    setBusy(false);
+  }
+  const update = (
+    itemId: number,
+    field: "result" | "observation",
+    value: string,
+  ) =>
+    setAnswers((current) => ({
+      ...current,
+      [itemId]: {
+        result: current[itemId]?.result || "",
+        observation: current[itemId]?.observation || "",
+        [field]: value,
+      },
+    }));
+  return (
+    <article className="inspection-card">
+      <div className="inspection-heading">
+        <div>
+          <small>CONTRÔLE RÉGLEMENTAIRE TRAÇABLE</small>
+          <h3>Checklist VGP & conformité</h3>
+          <p>
+            Chaque point est horodaté, rattaché à l’équipement puis scellé par
+            une empreinte SHA-256.
+          </p>
+        </div>
+        {latest && <Badge value={latest.verdict} />}
+      </div>
+      {!data.assets.length ? (
+        <div className="inspection-empty">
+          Ajoutez d’abord l’équipement dans le module Maintenance pour lancer
+          son contrôle.
+        </div>
+      ) : !openRun ? (
+        <>
+          <form className="inspection-start" onSubmit={startInspection}>
+            <label>
+              Équipement
+              <select name="assetId" required defaultValue="">
+                <option value="">Sélectionner</option>
+                {data.assets.map((asset) => (
+                  <option key={asset.id} value={asset.id}>
+                    {asset.name} · {asset.serialNumber || "sans série"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Modèle de contrôle
+              <select name="templateId" required defaultValue="">
+                <option value="">Sélectionner</option>
+                {data.templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Contrôleur habilité
+              <input name="inspectorName" required />
+            </label>
+            <button disabled={busy}>Démarrer le contrôle</button>
+          </form>
+          {latest && activeAsset && (
+            <div className="inspection-result">
+              <div>
+                <b>Dernier contrôle : {label(latest.verdict)}</b>
+                <small>
+                  {activeAsset.name} · échéance{" "}
+                  {String(latest.nextDueDate).slice(0, 10)}
+                </small>
+              </div>
+              <div className="row-actions">
+                <a
+                  href={`/api/erp/inspections/${latest.id}/report`}
+                  target="_blank"
+                >
+                  Rapport VGP
+                </a>
+                <a
+                  href={`/api/erp/assets/${activeAsset.id}/macaron`}
+                  target="_blank"
+                >
+                  Macaron QR
+                </a>
+                {activeAsset.qrToken && (
+                  <a href={`/equipment/${activeAsset.qrToken}`} target="_blank">
+                    Vérification publique
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="inspection-active">
+          <header>
+            <div>
+              <b>{byId(data.templates, openRun.templateId)?.name}</b>
+              <small>
+                {activeAsset?.name} · contrôleur {openRun.inspectorName}
+              </small>
+            </div>
+            <span>{activeItems.length} vérifications</span>
+          </header>
+          <div className="inspection-items">
+            {activeItems.map((item, index) => (
+              <div className="inspection-item" key={item.id}>
+                <span>{index + 1}</span>
+                <div>
+                  <small>{item.section}</small>
+                  <b>{item.label}</b>
+                  {Boolean(item.critical) && <em>Point critique</em>}
+                </div>
+                <select
+                  aria-label={`Résultat ${item.label}`}
+                  value={answers[item.id]?.result || ""}
+                  onChange={(event) =>
+                    update(item.id, "result", event.target.value)
+                  }
+                  required
+                >
+                  <option value="">Résultat</option>
+                  <option value="conform">Conforme</option>
+                  <option value="nonconform">Non conforme</option>
+                  <option value="na">Non applicable</option>
+                </select>
+                <input
+                  aria-label={`Observation ${item.label}`}
+                  value={answers[item.id]?.observation || ""}
+                  onChange={(event) =>
+                    update(item.id, "observation", event.target.value)
+                  }
+                  placeholder="Observation / mesure"
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            className="inspection-complete"
+            onClick={completeInspection}
+            disabled={
+              busy || activeItems.some((item) => !answers[item.id]?.result)
+            }
+          >
+            {busy
+              ? "Scellement en cours…"
+              : "Clôturer, calculer le verdict et verrouiller"}
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function EvidenceModal({
+  intervention,
+  close,
+  refresh,
+}: {
+  intervention: Row;
+  close: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const [files, setFiles] = useState<Row[]>([]);
+  const [signatures, setSignatures] = useState<Row[]>([]);
+  const [signer, setSigner] = useState("");
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [position, setPosition] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+  } | null>(null);
+  const [documentKind, setDocumentKind] = useState("quote");
+  const [documentTitle, setDocumentTitle] = useState(
+    `Intervention · ${String(intervention.title)}`,
+  );
+  const [amount, setAmount] = useState("");
+  const [deposit, setDeposit] = useState("50");
+  const [scheduledAt, setScheduledAt] = useState(
+    String(intervention.scheduledAt || "").slice(0, 16),
+  );
+  const [technician, setTechnician] = useState(
+    String(intervention.technician || ""),
+  );
+  const [reportText, setReportText] = useState(
+    String(intervention.report || ""),
+  );
+  const load = useCallback(async () => {
+    const [f, s] = await Promise.all([
+      fetch(
+        `/api/erp/files?entityType=intervention&entityId=${intervention.id}`,
+      ).then((r) => r.json()),
+      fetch(
+        `/api/erp/signatures?entityType=intervention&entityId=${intervention.id}`,
+      ).then((r) => r.json()),
+    ]);
+    setFiles(f.attachments || []);
+    setSignatures(s.signatures || []);
+  }, [intervention.id]);
+  useEffect(() => {
+    const initial = setTimeout(() => void load(), 0);
+    return () => clearTimeout(initial);
+  }, [load]);
+  function point(e: ReactPointerEvent<HTMLCanvasElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) * e.currentTarget.width) / rect.width,
+      y: ((e.clientY - rect.top) * e.currentTarget.height) / rect.height,
+    };
+  }
+  function start(e: ReactPointerEvent<HTMLCanvasElement>) {
+    drawing.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = point(e),
+      ctx = e.currentTarget.getContext("2d");
+    ctx?.beginPath();
+    ctx?.moveTo(p.x, p.y);
+  }
+  function draw(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!drawing.current) return;
+    const p = point(e),
+      ctx = e.currentTarget.getContext("2d");
+    if (ctx) {
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#10263d";
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+  }
+  function stop() {
+    drawing.current = false;
+  }
+  function clear() {
+    const c = canvas.current;
+    c?.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+  }
+  async function upload(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy("upload");
+    setNotice("");
+    const form = new FormData(e.currentTarget);
+    form.set("entityType", "intervention");
+    form.set("entityId", String(intervention.id));
+    const r = await fetch("/api/erp/files", { method: "POST", body: form });
+    const b = await r.json();
+    setNotice(r.ok ? "Pièce jointe archivée." : b.error || "Envoi impossible");
+    if (r.ok) {
+      e.currentTarget.reset();
+      await load();
+    }
+    setBusy("");
+  }
+  function gps(eventType = "arrival") {
+    setBusy("gps");
+    setNotice("");
+    if (!navigator.geolocation) {
+      setNotice("Géolocalisation indisponible sur cet appareil.");
+      setBusy("");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const current = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        };
+        setPosition(current);
+        try {
+          const r = await fetch("/api/erp/location", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              interventionId: intervention.id,
+              eventType,
+              ...current,
+            }),
+          });
+          const b = await r.json();
+          setNotice(
+            r.ok
+              ? eventType === "arrival"
+                ? "Arrivée GPS enregistrée."
+                : "Départ GPS enregistré."
+              : b.error || "Pointage impossible",
+          );
+          if (r.ok) await refresh();
+        } catch {
+          setNotice(
+            "Réseau indisponible : conservez l’écran ouvert et réessayez.",
+          );
+        }
+        setBusy("");
+      },
+      () => {
+        setNotice("Autorisation GPS refusée ou position indisponible.");
+        setBusy("");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+    );
+  }
+  async function sign() {
+    if (!signer.trim() || !canvas.current) {
+      setNotice("Indiquez le nom du signataire et tracez la signature.");
+      return;
+    }
+    setBusy("sign");
+    const r = await fetch("/api/erp/signatures", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        entityType: "intervention",
+        entityId: intervention.id,
+        signerName: signer,
+        signerRole: "client",
+        dataUrl: canvas.current.toDataURL("image/png"),
+        latitude: position?.latitude,
+        longitude: position?.longitude,
+      }),
+    });
+    const b = await r.json();
+    setNotice(
+      r.ok
+        ? "Signature client scellée et horodatée."
+        : b.error || "Signature impossible",
+    );
+    if (r.ok) {
+      clear();
+      setSigner("");
+      await load();
+    }
+    setBusy("");
+  }
+  async function createCommercialDocument(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy("document");
+    setNotice("");
+    const r = await fetch("/api/erp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "createDocumentFromIntervention",
+        interventionId: intervention.id,
+        kind: documentKind,
+        title: documentTitle,
+        totalXof: amount,
+        depositPercent: deposit,
+      }),
+    });
+    const b = await r.json();
+    setNotice(
+      r.ok
+        ? `${documentKind === "invoice" ? "Facture" : "Devis"} ${b.row.number} créé dans le compte client.`
+        : b.error || "Création impossible",
+    );
+    if (r.ok) {
+      setAmount("");
+      await refresh();
+    }
+    setBusy("");
+  }
+  async function schedule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("schedule");
+    const response = await fetch("/api/erp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "scheduleIntervention",
+        id: intervention.id,
+        scheduledAt,
+        technician,
+      }),
+    });
+    const body = await response.json();
+    setNotice(
+      response.ok
+        ? "Intervention planifiée et équipe affectée."
+        : body.error || "Planification impossible",
+    );
+    if (response.ok) await refresh();
+    setBusy("");
+  }
+  async function completeReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("report");
+    const response = await fetch("/api/erp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "completeInterventionReport",
+        id: intervention.id,
+        report: reportText,
+      }),
+    });
+    const body = await response.json();
+    setNotice(
+      response.ok
+        ? "Compte rendu enregistré et intervention terminée."
+        : body.error || "Compte rendu impossible",
+    );
+    if (response.ok) await refresh();
+    setBusy("");
+  }
+  return (
+    <div className="modal-bg evidence-bg">
+      <section className="evidence-modal">
+        <header>
+          <div>
+            <small>DOSSIER TERRAIN EEG</small>
+            <h2>{intervention.title}</h2>
+            <p>{intervention.site || "Site non renseigné"}</p>
+          </div>
+          <button onClick={close}>×</button>
+        </header>
+        {notice && <div className="evidence-notice">{notice}</div>}
+        <div className="evidence-grid">
+          <article className="schedule-card">
+            <h3>Planification & affectation</h3>
+            <p>
+              Confirme la date opérationnelle et le technicien après acceptation
+              du devis.
+            </p>
+            <form onSubmit={schedule}>
+              <input
+                type="datetime-local"
+                value={scheduledAt}
+                onChange={(event) => setScheduledAt(event.target.value)}
+                required
+              />
+              <input
+                value={technician}
+                onChange={(event) => setTechnician(event.target.value)}
+                placeholder="Technicien / équipe"
+                required
+              />
+              <button disabled={Boolean(busy)}>
+                {busy === "schedule"
+                  ? "Planification…"
+                  : "Planifier et affecter"}
+              </button>
+            </form>
+          </article>
+          <article>
+            <h3>Pointage GPS</h3>
+            <p>Enregistre une preuve de présence et met à jour le workflow.</p>
+            <div className="evidence-actions">
+              <button onClick={() => gps("arrival")} disabled={Boolean(busy)}>
+                ⌖ Arrivée
+              </button>
+              <button onClick={() => gps("departure")} disabled={Boolean(busy)}>
+                Départ
+              </button>
+            </div>
+            {position && (
+              <small>
+                {position.latitude.toFixed(6)}, {position.longitude.toFixed(6)}{" "}
+                · ±{Math.round(position.accuracy)} m
+              </small>
+            )}
+          </article>
+          <article>
+            <h3>Pièces jointes</h3>
+            <form onSubmit={upload}>
+              <input
+                name="file"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.csv,.txt"
+                required
+              />
+              <button disabled={Boolean(busy)}>
+                {busy === "upload" ? "Envoi…" : "Archiver"}
+              </button>
+            </form>
+            <ul>
+              {files.map((file) => (
+                <li key={file.id}>
+                  <a href={String(file.url)} target="_blank">
+                    {file.filename}
+                  </a>
+                  <span>{Math.round(Number(file.size) / 1024)} Ko</span>
+                </li>
+              ))}
+            </ul>
+          </article>
+          <article className="commercial-card">
+            <h3>Édition client immédiate</h3>
+            <p>
+              Crée le document directement dans le compte entreprise et le
+              rattache à cette intervention.
+            </p>
+            <form
+              onSubmit={createCommercialDocument}
+              className="quick-document-form"
+            >
+              <select
+                value={documentKind}
+                onChange={(e) => setDocumentKind(e.target.value)}
+              >
+                <option value="quote">Devis</option>
+                <option value="invoice">Facture</option>
+              </select>
+              <input
+                value={documentTitle}
+                onChange={(e) => setDocumentTitle(e.target.value)}
+                placeholder="Objet du document"
+                required
+              />
+              <input
+                type="number"
+                min="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="Montant FCFA"
+                required
+              />
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={deposit}
+                onChange={(e) => setDeposit(e.target.value)}
+                placeholder="Acompte %"
+              />
+              <button disabled={Boolean(busy)}>
+                {busy === "document" ? "Création…" : "Créer et rattacher"}
+              </button>
+            </form>
+          </article>
+          <article className="report-card">
+            <h3>Rapport automatique</h3>
+            <p>
+              Renseignez les travaux, constats et recommandations. Le PDF
+              rassemble aussi le client, le GPS, les preuves et la signature.
+            </p>
+            <form onSubmit={completeReport}>
+              <textarea
+                value={reportText}
+                onChange={(event) => setReportText(event.target.value)}
+                rows={5}
+                placeholder="Travaux réalisés, mesures, anomalies, recommandations…"
+                required
+              />
+              <button disabled={Boolean(busy)}>
+                {busy === "report" ? "Clôture…" : "Enregistrer et terminer"}
+              </button>
+            </form>
+            <a
+              className="report-link"
+              href={`/api/erp/reports/intervention/${intervention.id}`}
+              target="_blank"
+            >
+              Télécharger le rapport PDF
+            </a>
+          </article>
+          <article className="signature-card">
+            <h3>Signature client</h3>
+            <input
+              value={signer}
+              onChange={(e) => setSigner(e.target.value)}
+              placeholder="Nom du signataire"
+            />
+            <canvas
+              ref={canvas}
+              width="650"
+              height="180"
+              onPointerDown={start}
+              onPointerMove={draw}
+              onPointerUp={stop}
+              onPointerCancel={stop}
+            />
+            <div className="evidence-actions">
+              <button onClick={clear}>Effacer</button>
+              <button onClick={sign} disabled={Boolean(busy)}>
+                {busy === "sign" ? "Scellement…" : "Signer"}
+              </button>
+            </div>
+            <small>{signatures.length} signature(s) enregistrée(s)</small>
+          </article>
+          <InspectionChecklist
+            intervention={intervention}
+            onNotice={setNotice}
+            refresh={refresh}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AiAssistant() {
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [model, setModel] = useState("");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<{ role: string; content: string }[]>(
+    [],
+  );
+  const [conversationId, setConversationId] = useState<number>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void fetch("/api/erp/ai")
+      .then((r) => r.json())
+      .then((body) => {
+        setReady(Boolean(body.ready));
+        setModel(body.model || "");
+      })
+      .catch(() => setReady(false));
+  }, []);
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    const question = input.trim();
+    if (!question || busy) return;
+    setMessages((rows) => [...rows, { role: "user", content: question }]);
+    setInput("");
+    setBusy(true);
+    setError("");
+    const r = await fetch("/api/erp/ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: question, conversationId }),
+    });
+    const b = await r.json();
+    if (r.ok) {
+      setConversationId(b.conversationId);
+      setMessages((rows) => [
+        ...rows,
+        { role: "assistant", content: b.answer },
+      ]);
+    } else setError(b.error || "Assistant indisponible");
+    setBusy(false);
+  }
+  return (
+    <section className="ai-workspace">
+      <aside>
+        <span>✦</span>
+        <small>EEG INTELLIGENCE</small>
+        <h2>Votre copilote opérationnel</h2>
+        <p>
+          Interrogez les indicateurs projets, ventes, finances, stocks, SAV et
+          HSE sans exposer les dossiers complets.
+        </p>
+        <div className={ready ? "ai-ready" : "ai-setup"}>
+          <b>{ready ? "Assistant actif" : "Activation requise"}</b>
+          <span>
+            {ready ? `Modèle ${model}` : "Clé OpenAI serveur absente"}
+          </span>
+        </div>
+        <ul>
+          <li>Résumer les alertes critiques</li>
+          <li>Analyser la marge opérationnelle</li>
+          <li>Prioriser les interventions</li>
+          <li>Préparer une note de direction</li>
+        </ul>
+      </aside>
+      <div className="ai-chat">
+        <div className="ai-messages">
+          {!messages.length && (
+            <div className="ai-empty">
+              <b>Bonjour, je suis EEG AI.</b>
+              <span>
+                Exemple : « Quels sont les principaux risques opérationnels
+                aujourd’hui ? »
+              </span>
+            </div>
+          )}
+          {messages.map((message, index) => (
+            <article className={message.role} key={index}>
+              <small>{message.role === "user" ? "VOUS" : "EEG AI"}</small>
+              <p>{message.content}</p>
+            </article>
+          ))}
+          {busy && (
+            <article className="assistant">
+              <small>EEG AI</small>
+              <p>Analyse des indicateurs…</p>
+            </article>
+          )}
+        </div>
+        {error && <div className="crm-error">{error}</div>}
+        <form onSubmit={send}>
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Posez une question sur les opérations EEG…"
+            rows={3}
+          />
+          <button disabled={!ready || busy}>
+            {busy ? "Analyse…" : "Envoyer →"}
+          </button>
+        </form>
+        <small>
+          Les réponses IA doivent être validées avant décision contractuelle,
+          comptable ou HSE.
+        </small>
+      </div>
+    </section>
+  );
+}
+
+type Post = (payload: Record<string, unknown>) => Promise<boolean>;
+const workflow = {
+  sales: [
+    ["draft", "Brouillon"],
+    ["confirmed", "Confirmée"],
+    ["in_progress", "En cours"],
+    ["delivered", "Livrée"],
+    ["cancelled", "Annulée"],
+  ],
+  purchases: [
+    ["draft", "Brouillon"],
+    ["approved", "Approuvée"],
+    ["ordered", "Commandée"],
+    ["received", "Réceptionnée"],
+    ["cancelled", "Annulée"],
+  ],
+  documents: [
+    ["draft", "Brouillon"],
+    ["sent", "Envoyé"],
+    ["accepted", "Accepté"],
+    ["refused", "Refusé"],
+    ["paid", "Payé"],
+    ["cancelled", "Annulé"],
+  ],
+  tasks: [
+    ["todo", "À faire"],
+    ["in_progress", "En cours"],
+    ["blocked", "Bloquée"],
+    ["done", "Terminée"],
+  ],
+  interventions: [
+    ["planned", "Planifiée"],
+    ["assigned", "Affectée"],
+    ["on_site", "Sur site"],
+    ["completed", "Terminée"],
+    ["cancelled", "Annulée"],
+  ],
+  expenses: [
+    ["pending", "À valider"],
+    ["approved", "Approuvée"],
+    ["paid", "Payée"],
+    ["rejected", "Rejetée"],
+  ],
+  leave: [
+    ["pending", "À valider"],
+    ["approved", "Approuvé"],
+    ["rejected", "Refusé"],
+    ["cancelled", "Annulé"],
+  ],
+  control: [
+    ["open", "Ouvert"],
+    ["in_progress", "En traitement"],
+    ["verified", "Vérifié"],
+    ["closed", "Clôturé"],
+  ],
+  fleet: [
+    ["available", "Disponible"],
+    ["assigned", "Affecté"],
+    ["maintenance", "Maintenance"],
+    ["unavailable", "Indisponible"],
+  ],
+  tickets: [
+    ["open", "Ouvert"],
+    ["assigned", "Affecté"],
+    ["in_progress", "En traitement"],
+    ["resolved", "Résolu"],
+    ["closed", "Clôturé"],
+  ],
+} as Record<string, Option[]>;
+
+function formConfigs(s: Store): Record<string, FormConfig> {
+  const companies = s.companies.map(
+      (r) => [String(r.id), String(r.name)] as Option,
+    ),
+    clients = s.clients.map(
+      (c) =>
+        [String(c.id), `${c.company || "Particulier"} · ${c.name}`] as Option,
+    ),
+    sites = s.clientSites.map(
+      (r) =>
+        [
+          String(r.id),
+          `${byId(s.companies, r.companyId)?.name || "Compte"} · ${r.name}`,
+        ] as Option,
+    ),
+    projects = s.projects.map((r) => [String(r.id), r.name] as Option),
+    suppliers = s.suppliers.map(
+      (r) => [String(r.id), String(r.name)] as Option,
+    ),
+    employees = s.employees.map(
+      (r) => [String(r.id), String(r.fullName)] as Option,
+    ),
+    deals = s.deals.map((r) => [String(r.id), r.title] as Option),
+    interventions = s.interventions.map(
+      (r) => [String(r.id), String(r.title)] as Option,
+    ),
+    accounts = s.ledgerAccounts.map(
+      (r) => [String(r.id), `${r.code} · ${r.name}`] as Option,
+    );
+  return {
+    company: {
+      title: "Nouveau compte entreprise",
+      action: "createCompany",
+      submit: "Compte entreprise",
+      fields: [
+        f("name", "Raison sociale", "text", true),
+        f("tier", "Tier / segment"),
+        f("category", "Catégorie"),
+        f("industry", "Secteur d’activité"),
+        f("website", "Site web", "url"),
+        f("address", "Adresse", "textarea"),
+        f("country", "Pays", "text", false, "", "Sénégal"),
+        select("priority", "Priorité", [
+          ["normal", "Normale"],
+          ["medium", "Moyenne"],
+          ["high", "Haute"],
+          ["critical", "Critique"],
+        ]),
+        select("status", "Statut", [
+          ["prospect", "Prospect"],
+          ["client", "Client"],
+          ["inactive", "Inactif"],
+        ]),
+        f("recommendedOffer", "Offre recommandée", "textarea"),
+        f("notes", "Notes", "textarea"),
+      ],
+    },
+    client: {
+      title: "Nouveau contact client",
+      action: "createClient",
+      submit: "Contact",
+      fields: [
+        select("companyId", "Compte entreprise", companies),
+        f("name", "Nom du contact", "text", true),
+        f("jobTitle", "Fonction"),
+        f("email", "E-mail", "email"),
+        f("secondaryEmail", "E-mail secondaire", "email"),
+        f("phone", "Téléphone"),
+        select("status", "Statut", [
+          ["prospect", "Prospect"],
+          ["client", "Client"],
+          ["inactive", "Inactif"],
+        ]),
+      ],
+    },
+    site: {
+      title: "Nouveau site client",
+      action: "createClientSite",
+      submit: "Site client",
+      fields: [
+        select("companyId", "Compte entreprise", companies, true),
+        select("primaryContactId", "Contact principal", clients),
+        f("name", "Nom du site", "text", true),
+        f("address", "Adresse", "textarea"),
+        f("city", "Ville"),
+        f("country", "Pays", "text", false, "", "Sénégal"),
+      ],
+    },
+    deal: {
+      title: "Nouvelle opportunité",
+      action: "createDeal",
+      submit: "Opportunité",
+      fields: [
+        select("clientId", "Client", clients, true),
+        f("title", "Intitulé", "text", true),
+        f("valueXof", "Valeur estimée (FCFA)", "number"),
+        f("nextAction", "Prochaine action"),
+      ],
+    },
+    salesOrder: {
+      title: "Nouvelle commande client",
+      action: "createSalesOrder",
+      submit: "Commande",
+      fields: [
+        select("clientId", "Client", clients, true),
+        select("dealId", "Opportunité", deals),
+        f("title", "Objet", "text", true),
+        f("totalXof", "Montant (FCFA)", "number", true),
+        f("deliveryDate", "Date de livraison", "date"),
+      ],
+    },
+    document: {
+      title: "Nouveau devis ou facture",
+      action: "createDocument",
+      submit: "Devis / facture",
+      fields: [
+        select(
+          "kind",
+          "Type",
+          [
+            ["quote", "Devis"],
+            ["invoice", "Facture"],
+          ],
+          true,
+        ),
+        select("clientId", "Client", clients, true),
+        select("dealId", "Opportunité", deals),
+        f("title", "Objet", "text", true),
+        f("totalXof", "Montant (FCFA)", "number", true),
+        f("depositPercent", "Acompte (%)", "number", false, "", "50"),
+        f("dueDate", "Échéance", "date"),
+        f("notes", "Notes", "textarea"),
+      ],
+    },
+    supplier: {
+      title: "Nouveau fournisseur",
+      action: "createSupplier",
+      submit: "Fournisseur",
+      fields: [
+        f("name", "Raison sociale", "text", true),
+        f("contactName", "Contact"),
+        f("phone", "Téléphone"),
+        f("email", "E-mail", "email"),
+        f("taxId", "NINEA / identifiant fiscal"),
+      ],
+    },
+    purchaseOrder: {
+      title: "Nouvelle commande fournisseur",
+      action: "createPurchaseOrder",
+      submit: "Commande achat",
+      fields: [
+        select("supplierId", "Fournisseur", suppliers, true),
+        select("projectId", "Projet", projects),
+        f("title", "Objet", "text", true),
+        f("totalXof", "Montant (FCFA)", "number", true),
+        f("expectedDate", "Réception attendue", "date"),
+      ],
+    },
+    project: {
+      title: "Nouveau projet",
+      action: "createProject",
+      submit: "Projet",
+      fields: [
+        select("clientId", "Client", clients, true),
+        f("name", "Nom du projet", "text", true),
+        f("manager", "Chef de projet"),
+        f("budgetXof", "Budget (FCFA)", "number"),
+        f("deadline", "Échéance", "date"),
+      ],
+    },
+    task: {
+      title: "Nouvelle tâche",
+      action: "createTask",
+      submit: "Tâche",
+      fields: [
+        select("projectId", "Projet", projects, true),
+        f("title", "Tâche", "text", true),
+        f("assignee", "Responsable"),
+        f("plannedHours", "Charge prévue (heures)", "number"),
+        f("dueDate", "Échéance", "date"),
+      ],
+    },
+    intervention: {
+      title: "Planifier une intervention",
+      action: "createIntervention",
+      submit: "Intervention",
+      fields: [
+        select("clientId", "Contact client", clients, true),
+        select("siteId", "Site client", sites),
+        select("projectId", "Projet", projects),
+        f("title", "Objet", "text", true),
+        select("interventionType", "Type", [
+          ["vgp", "VGP / contrôle réglementaire"],
+          ["preventive", "Préventive"],
+          ["corrective", "Corrective"],
+          ["curative", "Curative"],
+          ["installation", "Installation"],
+        ]),
+        select("priority", "Priorité", [
+          ["normal", "Normale"],
+          ["high", "Haute"],
+          ["critical", "Critique"],
+        ]),
+        f("technician", "Technicien / équipe"),
+        f("scheduledAt", "Date et heure", "datetime-local"),
+        f("site", "Site libre (si non enregistré)"),
+      ],
+    },
+    asset: {
+      title: "Ajouter un équipement",
+      action: "createAsset",
+      submit: "Équipement",
+      fields: [
+        select("clientId", "Client", clients, true),
+        f("name", "Équipement", "text", true),
+        select("assetType", "Type", [
+          ["lifting_equipment", "Appareil de levage"],
+          ["pressure_equipment", "Équipement sous pression"],
+          ["electrical_equipment", "Équipement électrique"],
+          ["equipment", "Autre équipement"],
+        ]),
+        f("manufacturer", "Fabricant"),
+        f("model", "Modèle"),
+        f("serialNumber", "N° de série"),
+        f("location", "Localisation"),
+        select("maintenancePlan", "Plan", [
+          ["regulatory", "Réglementaire / VGP"],
+          ["preventive", "Préventif"],
+          ["condition-based", "Conditionnel"],
+        ]),
+        select("controlFamily", "Famille de contrôle", [
+          ["vgp_lifting", "VGP levage & manutention"],
+          ["vgp_pressure", "VGP équipements sous pression"],
+          ["electrical", "Contrôle électrique"],
+        ]),
+        f(
+          "controlFrequencyMonths",
+          "Périodicité (mois)",
+          "number",
+          false,
+          "",
+          "12",
+        ),
+        f("nextMaintenance", "Prochaine maintenance", "date"),
+      ],
+    },
+    workOrder: {
+      title: "Nouvel ordre de travail",
+      action: "createWorkOrder",
+      submit: "Ordre de travail",
+      fields: [
+        select("projectId", "Projet", projects),
+        f("title", "Objet", "text", true),
+        f("plannedStart", "Début prévu", "date"),
+        f("plannedEnd", "Fin prévue", "date"),
+      ],
+    },
+    inventory: {
+      title: "Nouvel article",
+      action: "createInventoryItem",
+      submit: "Article",
+      fields: [
+        f("sku", "Référence / SKU"),
+        f("name", "Désignation", "text", true),
+        select("category", "Catégorie", [
+          ["Pièce", "Pièce"],
+          ["Consommable", "Consommable"],
+          ["Conteneur", "Conteneur"],
+          ["Panneau", "Panneau"],
+          ["Réservoir", "Réservoir"],
+          ["Équipement", "Équipement"],
+        ]),
+        f("quantity", "Quantité", "number"),
+        f("minimumStock", "Seuil minimum", "number"),
+        f("unit", "Unité", "text", false, "", "unité"),
+        f("location", "Emplacement"),
+      ],
+    },
+    expense: {
+      title: "Nouvelle dépense",
+      action: "createExpense",
+      submit: "Dépense",
+      fields: [
+        select("projectId", "Projet", projects),
+        select("supplierId", "Fournisseur", suppliers),
+        select("category", "Catégorie", [
+          ["Achats", "Achats"],
+          ["Sous-traitance", "Sous-traitance"],
+          ["Transport", "Transport"],
+          ["Main d’œuvre", "Main d’œuvre"],
+          ["Frais généraux", "Frais généraux"],
+          ["Divers", "Divers"],
+        ]),
+        f("label", "Libellé", "text", true),
+        f("amountXof", "Montant (FCFA)", "number", true),
+        f("expenseDate", "Date", "date", true),
+      ],
+    },
+    account: {
+      title: "Nouveau compte",
+      action: "createLedgerAccount",
+      submit: "Compte",
+      fields: [
+        f("code", "Numéro de compte", "text", true),
+        f("name", "Intitulé", "text", true),
+        select(
+          "accountType",
+          "Nature",
+          [
+            ["asset", "Actif"],
+            ["liability", "Passif"],
+            ["equity", "Capitaux propres"],
+            ["revenue", "Produit"],
+            ["expense", "Charge"],
+          ],
+          true,
+        ),
+      ],
+    },
+    journal: {
+      title: "Nouvelle écriture équilibrée",
+      action: "createJournalEntry",
+      submit: "Écriture",
+      fields: [
+        f("entryDate", "Date", "date", true),
+        f("label", "Libellé", "text", true),
+        f("reference", "Référence"),
+        f("amountXof", "Montant (FCFA)", "number", true),
+        select("debitAccountId", "Compte au débit", accounts, true),
+        select("creditAccountId", "Compte au crédit", accounts, true),
+        select("projectId", "Projet", projects),
+        select("clientId", "Client", clients),
+        select("supplierId", "Fournisseur", suppliers),
+        f("memo", "Mémo", "textarea"),
+      ],
+    },
+    employee: {
+      title: "Nouveau collaborateur",
+      action: "createEmployee",
+      submit: "Collaborateur",
+      fields: [
+        f("employeeNumber", "Matricule"),
+        f("fullName", "Nom complet", "text", true),
+        f("jobTitle", "Fonction"),
+        select("department", "Département", [
+          ["Direction", "Direction"],
+          ["Commercial", "Commercial"],
+          ["Études", "Études"],
+          ["Projets", "Projets"],
+          ["Maintenance", "Maintenance"],
+          ["Chantier", "Chantier"],
+          ["HSE", "HSE"],
+          ["Administration", "Administration"],
+        ]),
+        f("phone", "Téléphone"),
+        f("email", "E-mail", "email"),
+        f("qualification", "Qualifications / habilitations", "textarea"),
+      ],
+    },
+    timeEntry: {
+      title: "Saisie de temps",
+      action: "createTimeEntry",
+      submit: "Temps",
+      fields: [
+        select("employeeId", "Collaborateur", employees, true),
+        select("projectId", "Projet", projects),
+        select("interventionId", "Intervention", interventions),
+        f("workDate", "Date", "date", true),
+        f("hours", "Nombre d’heures", "number", true),
+        f("description", "Travaux réalisés", "textarea"),
+      ],
+    },
+    leave: {
+      title: "Demande de congé",
+      action: "createLeaveRequest",
+      submit: "Congé",
+      fields: [
+        select("employeeId", "Collaborateur", employees, true),
+        select("leaveType", "Type", [
+          ["annual", "Congé annuel"],
+          ["sick", "Maladie"],
+          ["training", "Formation"],
+          ["other", "Autre"],
+        ]),
+        f("startDate", "Début", "date", true),
+        f("endDate", "Fin", "date", true),
+      ],
+    },
+    quality: {
+      title: "Nouvel élément qualité",
+      action: "createQualityRecord",
+      submit: "Contrôle",
+      fields: [
+        select("projectId", "Projet", projects),
+        select("recordType", "Type", [
+          ["inspection", "Inspection"],
+          ["non-conformity", "Non-conformité"],
+          ["audit", "Audit"],
+          ["corrective-action", "Action corrective"],
+        ]),
+        f("title", "Objet", "text", true),
+        select("severity", "Gravité", [
+          ["low", "Faible"],
+          ["medium", "Moyenne"],
+          ["high", "Élevée"],
+          ["critical", "Critique"],
+        ]),
+        f("owner", "Responsable"),
+        f("dueDate", "Échéance", "date"),
+      ],
+    },
+    hse: {
+      title: "Nouvel élément HSE",
+      action: "createHseEvent",
+      submit: "Événement HSE",
+      fields: [
+        select("projectId", "Projet", projects),
+        select("eventType", "Type", [
+          ["inspection", "Inspection"],
+          ["audit", "Audit"],
+          ["incident", "Incident"],
+          ["near-miss", "Near Miss"],
+          ["work-permit", "Permis de travail"],
+          ["corrective-action", "Action corrective"],
+        ]),
+        f("title", "Objet", "text", true),
+        select("severity", "Gravité", [
+          ["low", "Faible"],
+          ["medium", "Moyenne"],
+          ["high", "Élevée"],
+          ["critical", "Critique"],
+        ]),
+        f("actionOwner", "Responsable"),
+        f("dueDate", "Échéance", "date"),
+      ],
+    },
+    vehicle: {
+      title: "Nouveau véhicule",
+      action: "createFleetVehicle",
+      submit: "Véhicule",
+      fields: [
+        f("registration", "Immatriculation", "text", true),
+        f("makeModel", "Marque et modèle", "text", true),
+        select("vehicleType", "Type", [
+          ["utility", "Utilitaire"],
+          ["truck", "Camion"],
+          ["car", "Véhicule léger"],
+          ["machine", "Engin"],
+        ]),
+        f("driver", "Conducteur / responsable"),
+        f("nextService", "Prochain entretien", "date"),
+      ],
+    },
+    ticket: {
+      title: "Nouveau ticket SAV",
+      action: "createTicket",
+      submit: "Ticket",
+      fields: [
+        select("clientId", "Client", clients, true),
+        f("title", "Objet", "text", true),
+        f("description", "Description", "textarea"),
+        select("priority", "Priorité", [
+          ["normal", "Normale"],
+          ["high", "Haute"],
+          ["critical", "Critique"],
+        ]),
+        f("assignedTo", "Affecté à"),
+      ],
+    },
+  };
+}
+
+function f(
+  name: string,
+  labelText: string,
+  type = "text",
+  required = false,
+  placeholder = "",
+  defaultValue = "",
+): Field {
+  return { name, label: labelText, type, required, placeholder, defaultValue };
+}
+function select(
+  name: string,
+  labelText: string,
+  options: Option[],
+  required = false,
+): Field {
+  return { name, label: labelText, type: "select", options, required };
+}
+
+type QuoteLine = {
+  description: string;
+  quantity: number;
+  unit: string;
+  unitPriceXof: number;
+  vatRate: number;
+};
+function QuoteModal({
+  store,
+  initialClientId,
+  close,
+  post,
+}: {
+  store: Store;
+  initialClientId: number | null;
+  close: () => void;
+  post: Post;
+}) {
+  const [lines, setLines] = useState<QuoteLine[]>([
+    { description: "", quantity: 1, unit: "u", unitPriceXof: 0, vatRate: 18 },
+  ]);
+  const [busy, setBusy] = useState(false);
+  const subtotal = lines.reduce(
+      (sum, line) =>
+        sum + Math.max(0, line.quantity) * Math.max(0, line.unitPriceXof),
+      0,
+    ),
+    vat = lines.reduce(
+      (sum, line) =>
+        sum +
+        Math.round(
+          (Math.max(0, line.quantity) *
+            Math.max(0, line.unitPriceXof) *
+            Math.max(0, line.vatRate)) /
+            100,
+        ),
+      0,
+    );
+  const update = (
+    index: number,
+    key: keyof QuoteLine,
+    value: string | number,
+  ) =>
+    setLines((rows) =>
+      rows.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              [key]: ["quantity", "unitPriceXof", "vatRate"].includes(key)
+                ? Number(value)
+                : value,
+            }
+          : row,
+      ),
+    );
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    const data = Object.fromEntries(
+      new FormData(event.currentTarget).entries(),
+    );
+    const ok = await post({
+      action: "createDetailedDocument",
+      kind: data.kind,
+      clientId: data.clientId,
+      dealId: data.dealId,
+      title: data.title,
+      depositPercent: data.depositPercent,
+      dueDate: data.dueDate,
+      notes: data.notes,
+      lines,
+    });
+    if (!ok) setBusy(false);
+  }
+  return (
+    <div
+      className="modal-bg"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <section className="modal erp-modal quote-modal">
+        <header>
+          <div>
+            <small>WORKFLOW COMMERCIAL EEG</small>
+            <h2>Créer un devis détaillé</h2>
+            <p>
+              Le lien client permettra l’acceptation signée ou le refus, puis
+              créera automatiquement l’intervention.
+            </p>
+          </div>
+          <button onClick={close}>×</button>
+        </header>
+        <form onSubmit={submit} className="crm-form quote-form">
+          <div className="quote-form-meta">
+            <label>
+              Type
+              <select name="kind" defaultValue="quote">
+                <option value="quote">Devis client</option>
+                <option value="invoice">Facture</option>
+              </select>
+            </label>
+            <label>
+              Contact client
+              <select
+                name="clientId"
+                required
+                defaultValue={initialClientId ? String(initialClientId) : ""}
+              >
+                <option value="">Sélectionner</option>
+                {store.clients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.company || "Particulier"} · {client.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Opportunité
+              <select name="dealId" defaultValue="">
+                <option value="">Sans opportunité</option>
+                {store.deals.map((deal) => (
+                  <option key={deal.id} value={deal.id}>
+                    {deal.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="quote-title">
+              Objet
+              <input
+                name="title"
+                required
+                placeholder="Ex. VGP annuelle des appareils de levage"
+              />
+            </label>
+            <label>
+              Acompte (%)
+              <input
+                name="depositPercent"
+                type="number"
+                min="0"
+                max="100"
+                defaultValue="50"
+              />
+            </label>
+            <label>
+              Validité / échéance
+              <input name="dueDate" type="date" />
+            </label>
+          </div>
+          <div className="quote-line-head">
+            <div>
+              <small>LIGNES DU DOCUMENT</small>
+              <b>Prestations, quantités et fiscalité</b>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setLines((rows) => [
+                  ...rows,
+                  {
+                    description: "",
+                    quantity: 1,
+                    unit: "u",
+                    unitPriceXof: 0,
+                    vatRate: 18,
+                  },
+                ])
+              }
+            >
+              + Ajouter une ligne
+            </button>
+          </div>
+          <div className="quote-lines">
+            <div className="quote-line labels">
+              <span>Description</span>
+              <span>Qté</span>
+              <span>Unité</span>
+              <span>Prix unitaire</span>
+              <span>TVA %</span>
+              <span>Total HT</span>
+              <span></span>
+            </div>
+            {lines.map((line, index) => (
+              <div className="quote-line" key={index}>
+                <input
+                  aria-label="Description"
+                  value={line.description}
+                  onChange={(event) =>
+                    update(index, "description", event.target.value)
+                  }
+                  required
+                />
+                <input
+                  aria-label="Quantité"
+                  type="number"
+                  min="1"
+                  value={line.quantity}
+                  onChange={(event) =>
+                    update(index, "quantity", event.target.value)
+                  }
+                  required
+                />
+                <input
+                  aria-label="Unité"
+                  value={line.unit}
+                  onChange={(event) =>
+                    update(index, "unit", event.target.value)
+                  }
+                />
+                <input
+                  aria-label="Prix unitaire"
+                  type="number"
+                  min="0"
+                  value={line.unitPriceXof}
+                  onChange={(event) =>
+                    update(index, "unitPriceXof", event.target.value)
+                  }
+                  required
+                />
+                <input
+                  aria-label="TVA"
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={line.vatRate}
+                  onChange={(event) =>
+                    update(index, "vatRate", event.target.value)
+                  }
+                />
+                <b>{money(line.quantity * line.unitPriceXof)}</b>
+                <button
+                  type="button"
+                  aria-label="Supprimer la ligne"
+                  disabled={lines.length === 1}
+                  onClick={() =>
+                    setLines((rows) => rows.filter((_, i) => i !== index))
+                  }
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="quote-form-bottom">
+            <label>
+              Conditions & observations
+              <textarea
+                name="notes"
+                rows={5}
+                placeholder="Périmètre, exclusions, délais, conditions d’intervention…"
+              />
+            </label>
+            <aside>
+              <span>
+                Sous-total HT <b>{money(subtotal)}</b>
+              </span>
+              <span>
+                TVA <b>{money(vat)}</b>
+              </span>
+              <strong>
+                Total TTC <b>{money(subtotal + vat)}</b>
+              </strong>
+            </aside>
+          </div>
+          <button className="submit" disabled={busy || subtotal <= 0}>
+            {busy
+              ? "Création et sécurisation…"
+              : "Créer le devis et son portail client"}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function FormModal({
+  config,
+  close,
+  post,
+}: {
+  config: FormConfig;
+  close: () => void;
+  post: Post;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    const data = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const ok = await post({ action: config.action, ...data });
+    if (!ok) setBusy(false);
+  }
+  return (
+    <div
+      className="modal-bg"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <section className="modal erp-modal">
+        <header>
+          <div>
+            <small>NOUVEL ENREGISTREMENT</small>
+            <h2>{config.title}</h2>
+          </div>
+          <button onClick={close}>×</button>
+        </header>
+        <form onSubmit={submit} className="crm-form erp-form">
+          {config.fields.map((field) => (
+            <label key={field.name}>
+              {field.label}
+              {field.type === "select" ? (
+                <select
+                  name={field.name}
+                  required={field.required}
+                  defaultValue=""
+                >
+                  <option value="">Sélectionner</option>
+                  {field.options?.map(([value, text]) => (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              ) : field.type === "textarea" ? (
+                <textarea
+                  name={field.name}
+                  rows={4}
+                  required={field.required}
+                  placeholder={field.placeholder}
+                />
+              ) : (
+                <input
+                  name={field.name}
+                  type={field.type}
+                  required={field.required}
+                  placeholder={field.placeholder}
+                  defaultValue={field.defaultValue}
+                  min={field.type === "number" ? 0 : undefined}
+                />
+              )}
+            </label>
+          ))}
+          <button className="submit" disabled={busy}>
+            {busy ? "Enregistrement…" : config.submit}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function Stack({ children }: { children: ReactNode }) {
+  return <div className="erp-stack">{children}</div>;
+}
+function Panel({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="erp-panel">
+      <div className="erp-panel-head">
+        <div>
+          <small>EEG OPERATIONS</small>
+          <h2>{title}</h2>
+        </div>
+        <span>{note}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+function Kpi({
+  label: caption,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note: string;
+}) {
+  return (
+    <article className="kpi">
+      <small>{caption}</small>
+      <strong>{value}</strong>
+      <span>{note}</span>
+    </article>
+  );
+}
+function Attention({
+  title,
+  value,
+  target,
+  navigate,
+}: {
+  title: string;
+  value: number;
+  target: string;
+  navigate: (s: string) => void;
+}) {
+  return (
+    <button onClick={() => navigate(target)}>
+      <b>{value}</b>
+      <span>{title}</span>
+      <i>→</i>
+    </button>
+  );
+}
+function Badge({ value }: { value: unknown }) {
+  return <span className={`erp-badge ${value}`}>{label(value)}</span>;
+}
+function Status({
+  value,
+  options,
+  change,
+}: {
+  value: unknown;
+  options: Option[];
+  change: (s: string) => void;
+}) {
+  const current = String(value);
+  const merged = options.some(([key]) => key === current)
+    ? options
+    : [
+        ...options,
+        [current, current === "refused" ? "Refusé" : label(current)] as Option,
+      ];
+  return (
+    <select
+      className="erp-status"
+      value={current}
+      onChange={(e) => change(e.target.value)}
+    >
+      {merged.map(([v, t]) => (
+        <option value={v} key={v}>
+          {t}
+        </option>
+      ))}
+    </select>
+  );
+}
+function filter(rows: Row[], query: string) {
+  const q = query.trim().toLowerCase();
+  return q
+    ? rows.filter((row) => JSON.stringify(row).toLowerCase().includes(q))
+    : rows;
+}
+
+type Column = {
+  title: string;
+  field?: string;
+  render?: (row: Row) => ReactNode;
+};
+function Col(props: Column) {
+  void props;
+  return null;
+}
+function DataTable({
+  rows,
+  query,
+  empty,
+  children,
+}: {
+  rows: Row[];
+  query: string;
+  empty: string;
+  children: ReactNode;
+}) {
+  const columns = (Array.isArray(children) ? children : [children])
+    .filter(Boolean)
+    .map((child) => (child as { props: Column }).props);
+  const visible = filter(rows, query);
+  return (
+    <div className="table-wrap erp-table">
+      <table>
+        <thead>
+          <tr>
+            {columns.map((c, i) => (
+              <th key={`${c.title}-${i}`}>{c.title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map((row) => (
+            <tr key={row.id}>
+              {columns.map((c, i) => (
+                <td key={`${row.id}-${i}`}>
+                  {c.render ? c.render(row) : label(row[c.field || ""])}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!visible.length && <div className="empty">{empty}</div>}
+    </div>
+  );
+}

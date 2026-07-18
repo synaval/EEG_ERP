@@ -1,17 +1,20 @@
 import { desc, eq, gt } from "drizzle-orm";
 import { getDb } from "../../../db";
 import {
+  auditEvents,
   clientSites,
   clients,
   companies,
   deals,
   documents,
+  documentLines,
   employees,
   expenseEntries,
   exportJobs,
   fleetVehicles,
   hseEvents,
   interventions,
+  inspectionRuns,
   interventionDocuments,
   inventoryItems,
   journalEntries,
@@ -26,6 +29,7 @@ import {
   purchaseOrders,
   qualityRecords,
   quoteRequests,
+  quoteDecisions,
   salesOrders,
   serviceTickets,
   suppliers,
@@ -36,18 +40,29 @@ import {
 } from "../../../db/schema";
 import { getCrmUser } from "../../crm/auth";
 
-const error = (message: string, status = 400) => Response.json({ error: message }, { status });
-const clean = (value: unknown, max = 500) => String(value || "").trim().slice(0, max);
+const error = (message: string, status = 400) =>
+  Response.json({ error: message }, { status });
+const clean = (value: unknown, max = 500) =>
+  String(value || "")
+    .trim()
+    .slice(0, max);
 const integer = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
 const bounded = (value: unknown, max = 100) => Math.min(max, integer(value));
-const ref = (prefix: string) => `${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`;
-const allowed = (value: unknown, values: string[], fallback: string) => values.includes(String(value)) ? String(value) : fallback;
+const ref = (prefix: string) =>
+  `${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`;
+const allowed = (value: unknown, values: string[], fallback: string) =>
+  values.includes(String(value)) ? String(value) : fallback;
 type Cursor = Record<string, number>;
 
 function parseCursor(value: string): Cursor {
   try {
     const parsed = JSON.parse(value) as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(parsed).map(([key, entry]) => [key, Math.max(0, Number(entry) || 0)]));
+    return Object.fromEntries(
+      Object.entries(parsed).map(([key, entry]) => [
+        key,
+        Math.max(0, Number(entry) || 0),
+      ]),
+    );
   } catch {
     return {};
   }
@@ -57,39 +72,78 @@ function advanceCursor(cursor: Cursor, key: string, rows: { id: number }[]) {
   return Math.max(cursor[key] || 0, ...rows.map((row) => row.id), 0);
 }
 
-async function collectSyncRows(db: ReturnType<typeof getDb>, group: string, cursor: Cursor) {
+async function collectSyncRows(
+  db: ReturnType<typeof getDb>,
+  group: string,
+  cursor: Cursor,
+) {
   if (group === "crm") {
     const [companyRows, clientRows, siteRows] = await Promise.all([
-      db.select({ id: companies.id }).from(companies).where(gt(companies.id, cursor.companies || 0)),
-      db.select({ id: clients.id }).from(clients).where(gt(clients.id, cursor.clients || 0)),
-      db.select({ id: clientSites.id }).from(clientSites).where(gt(clientSites.id, cursor.clientSites || 0)),
+      db
+        .select({ id: companies.id })
+        .from(companies)
+        .where(gt(companies.id, cursor.companies || 0)),
+      db
+        .select({ id: clients.id })
+        .from(clients)
+        .where(gt(clients.id, cursor.clients || 0)),
+      db
+        .select({ id: clientSites.id })
+        .from(clientSites)
+        .where(gt(clientSites.id, cursor.clientSites || 0)),
     ]);
     return {
       count: companyRows.length + clientRows.length + siteRows.length,
-      cursor: { companies: advanceCursor(cursor, "companies", companyRows), clients: advanceCursor(cursor, "clients", clientRows), clientSites: advanceCursor(cursor, "clientSites", siteRows) },
+      cursor: {
+        companies: advanceCursor(cursor, "companies", companyRows),
+        clients: advanceCursor(cursor, "clients", clientRows),
+        clientSites: advanceCursor(cursor, "clientSites", siteRows),
+      },
       message: `${companyRows.length} comptes · ${clientRows.length} contacts · ${siteRows.length} sites`,
     };
   }
   if (group === "operations") {
     const [projectRows, interventionRows, assetRows] = await Promise.all([
-      db.select({ id: projects.id }).from(projects).where(gt(projects.id, cursor.projects || 0)),
-      db.select({ id: interventions.id }).from(interventions).where(gt(interventions.id, cursor.interventions || 0)),
-      db.select({ id: maintenanceAssets.id }).from(maintenanceAssets).where(gt(maintenanceAssets.id, cursor.assets || 0)),
+      db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(gt(projects.id, cursor.projects || 0)),
+      db
+        .select({ id: interventions.id })
+        .from(interventions)
+        .where(gt(interventions.id, cursor.interventions || 0)),
+      db
+        .select({ id: maintenanceAssets.id })
+        .from(maintenanceAssets)
+        .where(gt(maintenanceAssets.id, cursor.assets || 0)),
     ]);
     return {
       count: projectRows.length + interventionRows.length + assetRows.length,
-      cursor: { projects: advanceCursor(cursor, "projects", projectRows), interventions: advanceCursor(cursor, "interventions", interventionRows), assets: advanceCursor(cursor, "assets", assetRows) },
+      cursor: {
+        projects: advanceCursor(cursor, "projects", projectRows),
+        interventions: advanceCursor(cursor, "interventions", interventionRows),
+        assets: advanceCursor(cursor, "assets", assetRows),
+      },
       message: `${projectRows.length} projets · ${interventionRows.length} interventions · ${assetRows.length} actifs`,
     };
   }
   if (group === "hse") {
     const [hseRows, qualityRows] = await Promise.all([
-      db.select({ id: hseEvents.id }).from(hseEvents).where(gt(hseEvents.id, cursor.hseEvents || 0)),
-      db.select({ id: qualityRecords.id }).from(qualityRecords).where(gt(qualityRecords.id, cursor.qualityRecords || 0)),
+      db
+        .select({ id: hseEvents.id })
+        .from(hseEvents)
+        .where(gt(hseEvents.id, cursor.hseEvents || 0)),
+      db
+        .select({ id: qualityRecords.id })
+        .from(qualityRecords)
+        .where(gt(qualityRecords.id, cursor.qualityRecords || 0)),
     ]);
     return {
       count: hseRows.length + qualityRows.length,
-      cursor: { hseEvents: advanceCursor(cursor, "hseEvents", hseRows), qualityRecords: advanceCursor(cursor, "qualityRecords", qualityRows) },
+      cursor: {
+        hseEvents: advanceCursor(cursor, "hseEvents", hseRows),
+        qualityRecords: advanceCursor(cursor, "qualityRecords", qualityRows),
+      },
       message: `${hseRows.length} événements HSE · ${qualityRows.length} contrôles qualité`,
     };
   }
@@ -99,35 +153,94 @@ async function collectSyncRows(db: ReturnType<typeof getDb>, group: string, curs
 export async function GET() {
   if (!(await getCrmUser())) return error("Accès refusé", 403);
   const db = getDb();
-  const existingAccounts = await db.select({ id: ledgerAccounts.id }).from(ledgerAccounts).limit(1);
+  const existingAccounts = await db
+    .select({ id: ledgerAccounts.id })
+    .from(ledgerAccounts)
+    .limit(1);
   if (!existingAccounts.length) {
-    await db.insert(ledgerAccounts).values([
-      { code: "401", name: "Fournisseurs", accountType: "liability" },
-      { code: "411", name: "Clients", accountType: "asset" },
-      { code: "443", name: "TVA facturée", accountType: "liability" },
-      { code: "445", name: "TVA récupérable", accountType: "asset" },
-      { code: "521", name: "Banque", accountType: "asset" },
-      { code: "571", name: "Caisse", accountType: "asset" },
-      { code: "601", name: "Achats de marchandises", accountType: "expense" },
-      { code: "622", name: "Services extérieurs", accountType: "expense" },
-      { code: "701", name: "Ventes de marchandises", accountType: "revenue" },
-      { code: "706", name: "Prestations de services", accountType: "revenue" },
-    ]).onConflictDoNothing();
+    await db
+      .insert(ledgerAccounts)
+      .values([
+        { code: "401", name: "Fournisseurs", accountType: "liability" },
+        { code: "411", name: "Clients", accountType: "asset" },
+        { code: "443", name: "TVA facturée", accountType: "liability" },
+        { code: "445", name: "TVA récupérable", accountType: "asset" },
+        { code: "521", name: "Banque", accountType: "asset" },
+        { code: "571", name: "Caisse", accountType: "asset" },
+        { code: "601", name: "Achats de marchandises", accountType: "expense" },
+        { code: "622", name: "Services extérieurs", accountType: "expense" },
+        { code: "701", name: "Ventes de marchandises", accountType: "revenue" },
+        {
+          code: "706",
+          name: "Prestations de services",
+          accountType: "revenue",
+        },
+      ])
+      .onConflictDoNothing();
   }
-  const existingConnectors = await db.select({ id: syncConnectors.id }).from(syncConnectors).limit(1);
+  const existingConnectors = await db
+    .select({ id: syncConnectors.id })
+    .from(syncConnectors)
+    .limit(1);
   if (!existingConnectors.length) {
-    await db.insert(syncConnectors).values([
-      { name: "Référentiel clients", resourceGroup: "crm", description: "Comptes entreprise, contacts et sites clients", schedule: "Toutes les 6 heures" },
-      { name: "Opérations terrain", resourceGroup: "operations", description: "Projets, interventions et équipements maintenus", schedule: "Toutes les heures" },
-      { name: "HSE & Qualité", resourceGroup: "hse", description: "Événements HSE, contrôles et actions correctives", schedule: "Toutes les 2 heures" },
-    ]).onConflictDoNothing();
+    await db
+      .insert(syncConnectors)
+      .values([
+        {
+          name: "Référentiel clients",
+          resourceGroup: "crm",
+          description: "Comptes entreprise, contacts et sites clients",
+          schedule: "Toutes les 6 heures",
+        },
+        {
+          name: "Opérations terrain",
+          resourceGroup: "operations",
+          description: "Projets, interventions et équipements maintenus",
+          schedule: "Toutes les heures",
+        },
+        {
+          name: "HSE & Qualité",
+          resourceGroup: "hse",
+          description: "Événements HSE, contrôles et actions correctives",
+          schedule: "Toutes les 2 heures",
+        },
+      ])
+      .onConflictDoNothing();
   }
   const [
-    companyRows, clientRows, siteRows, dealRows, documentRows, paymentRows, requestRows, projectRows,
-    taskRows, interventionRows, assetRows, inventoryRows, ticketRows, hseRows,
-    supplierRows, saleRows, purchaseRows, employeeRows, leaveRows, timeRows,
-    qualityRows, fleetRows, expenseRows, workOrderRows, accountRows, journalRows, journalLineRows, interventionDocumentRows,
-    connectorRows, syncRunRows, exportJobRows,
+    companyRows,
+    clientRows,
+    siteRows,
+    dealRows,
+    documentRows,
+    paymentRows,
+    requestRows,
+    projectRows,
+    taskRows,
+    interventionRows,
+    assetRows,
+    inventoryRows,
+    ticketRows,
+    hseRows,
+    supplierRows,
+    saleRows,
+    purchaseRows,
+    employeeRows,
+    leaveRows,
+    timeRows,
+    qualityRows,
+    fleetRows,
+    expenseRows,
+    workOrderRows,
+    accountRows,
+    journalRows,
+    journalLineRows,
+    interventionDocumentRows,
+    connectorRows,
+    syncRunRows,
+    exportJobRows,
+    documentLineRows,
+    quoteDecisionRows,
   ] = await Promise.all([
     db.select().from(companies).orderBy(companies.name),
     db.select().from(clients).orderBy(desc(clients.id)),
@@ -156,353 +269,1135 @@ export async function GET() {
     db.select().from(ledgerAccounts).orderBy(ledgerAccounts.code),
     db.select().from(journalEntries).orderBy(desc(journalEntries.id)),
     db.select().from(journalLines).orderBy(desc(journalLines.id)),
-    db.select().from(interventionDocuments).orderBy(desc(interventionDocuments.id)),
+    db
+      .select()
+      .from(interventionDocuments)
+      .orderBy(desc(interventionDocuments.id)),
     db.select().from(syncConnectors).orderBy(syncConnectors.name),
     db.select().from(syncRuns).orderBy(desc(syncRuns.id)).limit(100),
     db.select().from(exportJobs).orderBy(desc(exportJobs.id)).limit(100),
+    db.select().from(documentLines).orderBy(documentLines.sortOrder),
+    db.select().from(quoteDecisions).orderBy(desc(quoteDecisions.id)),
   ]);
   return Response.json({
-    companies: companyRows, clients: clientRows, clientSites: siteRows,
-    deals: dealRows, documents: documentRows, payments: paymentRows,
-    quoteRequests: requestRows, projects: projectRows, tasks: taskRows,
-    interventions: interventionRows, assets: assetRows, inventory: inventoryRows,
-    tickets: ticketRows, hseEvents: hseRows, suppliers: supplierRows,
-    salesOrders: saleRows, purchaseOrders: purchaseRows, employees: employeeRows,
-    leaveRequests: leaveRows, timeEntries: timeRows, qualityRecords: qualityRows,
-    fleetVehicles: fleetRows, expenses: expenseRows, workOrders: workOrderRows,
-    ledgerAccounts: accountRows, journalEntries: journalRows, journalLines: journalLineRows,
+    companies: companyRows,
+    clients: clientRows,
+    clientSites: siteRows,
+    deals: dealRows,
+    documents: documentRows,
+    payments: paymentRows,
+    quoteRequests: requestRows,
+    projects: projectRows,
+    tasks: taskRows,
+    interventions: interventionRows,
+    assets: assetRows,
+    inventory: inventoryRows,
+    tickets: ticketRows,
+    hseEvents: hseRows,
+    suppliers: supplierRows,
+    salesOrders: saleRows,
+    purchaseOrders: purchaseRows,
+    employees: employeeRows,
+    leaveRequests: leaveRows,
+    timeEntries: timeRows,
+    qualityRecords: qualityRows,
+    fleetVehicles: fleetRows,
+    expenses: expenseRows,
+    workOrders: workOrderRows,
+    ledgerAccounts: accountRows,
+    journalEntries: journalRows,
+    journalLines: journalLineRows,
     interventionDocuments: interventionDocumentRows,
-    syncConnectors: connectorRows, syncRuns: syncRunRows, exportJobs: exportJobRows,
+    syncConnectors: connectorRows,
+    syncRuns: syncRunRows,
+    exportJobs: exportJobRows,
+    documentLines: documentLineRows,
+    quoteDecisions: quoteDecisionRows,
   });
 }
 
 export async function POST(request: Request) {
   const user = await getCrmUser();
   if (!user) return error("Accès refusé", 403);
-  const payload = await request.json() as Record<string, unknown>;
+  const payload = (await request.json()) as Record<string, unknown>;
   const action = clean(payload.action, 80);
   const db = getDb();
 
   if (action === "toggleSyncConnector") {
     const id = Number(payload.id);
-    const [connector] = await db.select().from(syncConnectors).where(eq(syncConnectors.id, id)).limit(1);
+    const [connector] = await db
+      .select()
+      .from(syncConnectors)
+      .where(eq(syncConnectors.id, id))
+      .limit(1);
     if (!connector) return error("Connecteur introuvable", 404);
-    await db.update(syncConnectors).set({ enabled: !connector.enabled, status: connector.enabled ? "paused" : "ready" }).where(eq(syncConnectors.id, id));
+    await db
+      .update(syncConnectors)
+      .set({
+        enabled: !connector.enabled,
+        status: connector.enabled ? "paused" : "ready",
+      })
+      .where(eq(syncConnectors.id, id));
     return Response.json({ ok: true });
   }
   if (action === "runSyncConnector") {
     const id = Number(payload.id);
-    const [connector] = await db.select().from(syncConnectors).where(eq(syncConnectors.id, id)).limit(1);
+    const [connector] = await db
+      .select()
+      .from(syncConnectors)
+      .where(eq(syncConnectors.id, id))
+      .limit(1);
     if (!connector) return error("Connecteur introuvable", 404);
-    if (!connector.enabled) return error("Activez le connecteur avant de le synchroniser");
+    if (!connector.enabled)
+      return error("Activez le connecteur avant de le synchroniser");
     const startedAt = new Date().toISOString();
     const mode = connector.incremental ? "incremental" : "complete";
-    const [run] = await db.insert(syncRuns).values({ connectorId: connector.id, mode, startedAt, triggeredBy: user.email.toLowerCase() }).returning();
-    await db.update(syncConnectors).set({ status: "running", lastStartedAt: startedAt, lastError: "" }).where(eq(syncConnectors.id, connector.id));
+    const [run] = await db
+      .insert(syncRuns)
+      .values({
+        connectorId: connector.id,
+        mode,
+        startedAt,
+        triggeredBy: user.email.toLowerCase(),
+      })
+      .returning();
+    await db
+      .update(syncConnectors)
+      .set({ status: "running", lastStartedAt: startedAt, lastError: "" })
+      .where(eq(syncConnectors.id, connector.id));
     try {
-      const previous = connector.incremental ? parseCursor(connector.lastCursor) : {};
-      const result = await collectSyncRows(db, connector.resourceGroup, previous);
+      const previous = connector.incremental
+        ? parseCursor(connector.lastCursor)
+        : {};
+      const result = await collectSyncRows(
+        db,
+        connector.resourceGroup,
+        previous,
+      );
       const completedAt = new Date().toISOString();
-      await db.update(syncRuns).set({ status: "completed", completedAt, recordsRead: result.count, recordsWritten: result.count, cursor: JSON.stringify(result.cursor), message: result.message }).where(eq(syncRuns.id, run.id));
-      await db.update(syncConnectors).set({ status: "healthy", lastCursor: JSON.stringify(result.cursor), lastCompletedAt: completedAt, recordsProcessed: connector.recordsProcessed + result.count }).where(eq(syncConnectors.id, connector.id));
-      return Response.json({ ok: true, records: result.count, cursor: result.cursor });
+      await db
+        .update(syncRuns)
+        .set({
+          status: "completed",
+          completedAt,
+          recordsRead: result.count,
+          recordsWritten: result.count,
+          cursor: JSON.stringify(result.cursor),
+          message: result.message,
+        })
+        .where(eq(syncRuns.id, run.id));
+      await db
+        .update(syncConnectors)
+        .set({
+          status: "healthy",
+          lastCursor: JSON.stringify(result.cursor),
+          lastCompletedAt: completedAt,
+          recordsProcessed: connector.recordsProcessed + result.count,
+        })
+        .where(eq(syncConnectors.id, connector.id));
+      return Response.json({
+        ok: true,
+        records: result.count,
+        cursor: result.cursor,
+      });
     } catch (cause) {
       const completedAt = new Date().toISOString();
-      const message = cause instanceof Error ? cause.message.slice(0, 500) : "Échec de synchronisation";
-      await db.update(syncRuns).set({ status: "failed", completedAt, message }).where(eq(syncRuns.id, run.id));
-      await db.update(syncConnectors).set({ status: "error", lastError: message }).where(eq(syncConnectors.id, connector.id));
+      const message =
+        cause instanceof Error
+          ? cause.message.slice(0, 500)
+          : "Échec de synchronisation";
+      await db
+        .update(syncRuns)
+        .set({ status: "failed", completedAt, message })
+        .where(eq(syncRuns.id, run.id));
+      await db
+        .update(syncConnectors)
+        .set({ status: "error", lastError: message })
+        .where(eq(syncConnectors.id, connector.id));
       return error(message, 500);
     }
   }
 
   if (action === "createLedgerAccount") {
-    const code = clean(payload.code, 20); const name = clean(payload.name, 160);
+    const code = clean(payload.code, 20);
+    const name = clean(payload.name, 160);
     if (!code || !name) return error("Code et intitulé du compte obligatoires");
-    const [row] = await db.insert(ledgerAccounts).values({ code, name, accountType: allowed(payload.accountType, ["asset", "liability", "equity", "revenue", "expense"], "asset") }).returning();
+    const [row] = await db
+      .insert(ledgerAccounts)
+      .values({
+        code,
+        name,
+        accountType: allowed(
+          payload.accountType,
+          ["asset", "liability", "equity", "revenue", "expense"],
+          "asset",
+        ),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createJournalEntry") {
-    const entryDate = clean(payload.entryDate, 20); const label = clean(payload.label, 220);
-    const debitAccountId = Number(payload.debitAccountId); const creditAccountId = Number(payload.creditAccountId); const amountXof = integer(payload.amountXof);
-    if (!entryDate || !label || !debitAccountId || !creditAccountId || debitAccountId === creditAccountId || !amountXof) return error("Écriture incomplète : deux comptes distincts et un montant positif sont requis");
-    const [entry] = await db.insert(journalEntries).values({ number: ref("ECR"), entryDate, label, reference: clean(payload.reference, 100), createdBy: user.email.toLowerCase() }).returning();
-    const common = { entryId: entry.id, projectId: Number(payload.projectId) || null, clientId: Number(payload.clientId) || null, supplierId: Number(payload.supplierId) || null, memo: clean(payload.memo, 300) };
+    const entryDate = clean(payload.entryDate, 20);
+    const label = clean(payload.label, 220);
+    const debitAccountId = Number(payload.debitAccountId);
+    const creditAccountId = Number(payload.creditAccountId);
+    const amountXof = integer(payload.amountXof);
+    if (
+      !entryDate ||
+      !label ||
+      !debitAccountId ||
+      !creditAccountId ||
+      debitAccountId === creditAccountId ||
+      !amountXof
+    )
+      return error(
+        "Écriture incomplète : deux comptes distincts et un montant positif sont requis",
+      );
+    const [entry] = await db
+      .insert(journalEntries)
+      .values({
+        number: ref("ECR"),
+        entryDate,
+        label,
+        reference: clean(payload.reference, 100),
+        createdBy: user.email.toLowerCase(),
+      })
+      .returning();
+    const common = {
+      entryId: entry.id,
+      projectId: Number(payload.projectId) || null,
+      clientId: Number(payload.clientId) || null,
+      supplierId: Number(payload.supplierId) || null,
+      memo: clean(payload.memo, 300),
+    };
     await db.insert(journalLines).values([
-      { ...common, accountId: debitAccountId, debitXof: amountXof, creditXof: 0 },
-      { ...common, accountId: creditAccountId, debitXof: 0, creditXof: amountXof },
+      {
+        ...common,
+        accountId: debitAccountId,
+        debitXof: amountXof,
+        creditXof: 0,
+      },
+      {
+        ...common,
+        accountId: creditAccountId,
+        debitXof: 0,
+        creditXof: amountXof,
+      },
     ]);
     return Response.json({ row: entry }, { status: 201 });
   }
   if (action === "postJournalEntry") {
     const entryId = Number(payload.id);
-    const lines = await db.select().from(journalLines).where(eq(journalLines.entryId, entryId));
-    const debit = lines.reduce((sum, line) => sum + line.debitXof, 0); const credit = lines.reduce((sum, line) => sum + line.creditXof, 0);
-    if (!lines.length || debit <= 0 || debit !== credit) return error("L’écriture n’est pas équilibrée");
-    await db.update(journalEntries).set({ status: "posted" }).where(eq(journalEntries.id, entryId));
+    const lines = await db
+      .select()
+      .from(journalLines)
+      .where(eq(journalLines.entryId, entryId));
+    const debit = lines.reduce((sum, line) => sum + line.debitXof, 0);
+    const credit = lines.reduce((sum, line) => sum + line.creditXof, 0);
+    if (!lines.length || debit <= 0 || debit !== credit)
+      return error("L’écriture n’est pas équilibrée");
+    await db
+      .update(journalEntries)
+      .set({ status: "posted" })
+      .where(eq(journalEntries.id, entryId));
     return Response.json({ ok: true });
   }
 
   if (action === "createCompany") {
-    const name = clean(payload.name, 180); if (!name) return error("La raison sociale est obligatoire");
-    const [row] = await db.insert(companies).values({
-      name,
-      tier: clean(payload.tier, 30),
-      category: clean(payload.category, 100),
-      industry: clean(payload.industry, 120),
-      website: clean(payload.website, 250),
-      address: clean(payload.address, 400),
-      country: clean(payload.country, 80) || "Sénégal",
-      priority: allowed(payload.priority, ["normal", "medium", "high", "critical"], "normal"),
-      status: allowed(payload.status, ["prospect", "client", "inactive"], "prospect"),
-      recommendedOffer: clean(payload.recommendedOffer, 800),
-      notes: clean(payload.notes, 2000),
-    }).returning();
+    const name = clean(payload.name, 180);
+    if (!name) return error("La raison sociale est obligatoire");
+    const [row] = await db
+      .insert(companies)
+      .values({
+        name,
+        tier: clean(payload.tier, 30),
+        category: clean(payload.category, 100),
+        industry: clean(payload.industry, 120),
+        website: clean(payload.website, 250),
+        address: clean(payload.address, 400),
+        country: clean(payload.country, 80) || "Sénégal",
+        priority: allowed(
+          payload.priority,
+          ["normal", "medium", "high", "critical"],
+          "normal",
+        ),
+        status: allowed(
+          payload.status,
+          ["prospect", "client", "inactive"],
+          "prospect",
+        ),
+        recommendedOffer: clean(payload.recommendedOffer, 800),
+        notes: clean(payload.notes, 2000),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateCompanyStatus") {
-    await db.update(companies).set({ status: allowed(payload.status, ["prospect", "client", "inactive"], "prospect") }).where(eq(companies.id, Number(payload.id)));
+    await db
+      .update(companies)
+      .set({
+        status: allowed(
+          payload.status,
+          ["prospect", "client", "inactive"],
+          "prospect",
+        ),
+      })
+      .where(eq(companies.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createClient") {
-    const name = clean(payload.name, 140); if (!name) return error("Le nom est obligatoire");
+    const name = clean(payload.name, 140);
+    if (!name) return error("Le nom est obligatoire");
     const companyId = Number(payload.companyId) || null;
-    const [company] = companyId ? await db.select().from(companies).where(eq(companies.id, companyId)).limit(1) : [];
-    if (companyId && !company) return error("Compte entreprise introuvable", 404);
-    const [row] = await db.insert(clients).values({
-      companyId,
-      name,
-      company: company?.name || clean(payload.company, 180),
-      jobTitle: clean(payload.jobTitle, 140),
-      email: clean(payload.email, 180),
-      secondaryEmail: clean(payload.secondaryEmail, 180),
-      phone: clean(payload.phone, 50),
-      status: allowed(payload.status, ["prospect", "client", "inactive"], company?.status === "client" ? "client" : "prospect"),
-    }).returning();
+    const [company] = companyId
+      ? await db
+          .select()
+          .from(companies)
+          .where(eq(companies.id, companyId))
+          .limit(1)
+      : [];
+    if (companyId && !company)
+      return error("Compte entreprise introuvable", 404);
+    const [row] = await db
+      .insert(clients)
+      .values({
+        companyId,
+        name,
+        company: company?.name || clean(payload.company, 180),
+        jobTitle: clean(payload.jobTitle, 140),
+        email: clean(payload.email, 180),
+        secondaryEmail: clean(payload.secondaryEmail, 180),
+        phone: clean(payload.phone, 50),
+        status: allowed(
+          payload.status,
+          ["prospect", "client", "inactive"],
+          company?.status === "client" ? "client" : "prospect",
+        ),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createClientSite") {
-    const companyId = Number(payload.companyId); const name = clean(payload.name, 180);
-    if (!companyId || !name) return error("Compte entreprise et nom du site obligatoires");
-    const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+    const companyId = Number(payload.companyId);
+    const name = clean(payload.name, 180);
+    if (!companyId || !name)
+      return error("Compte entreprise et nom du site obligatoires");
+    const [company] = await db
+      .select()
+      .from(companies)
+      .where(eq(companies.id, companyId))
+      .limit(1);
     if (!company) return error("Compte entreprise introuvable", 404);
     const primaryContactId = Number(payload.primaryContactId) || null;
-    const [primaryContact] = primaryContactId ? await db.select().from(clients).where(eq(clients.id, primaryContactId)).limit(1) : [];
-    if (primaryContact && primaryContact.companyId !== companyId) return error("Le contact principal ne correspond pas au compte entreprise");
-    const [row] = await db.insert(clientSites).values({
-      companyId,
-      primaryContactId,
-      name,
-      address: clean(payload.address, 400),
-      city: clean(payload.city, 100),
-      country: clean(payload.country, 80) || company.country || "Sénégal",
-      status: allowed(payload.status, ["active", "inactive"], "active"),
-    }).returning();
+    const [primaryContact] = primaryContactId
+      ? await db
+          .select()
+          .from(clients)
+          .where(eq(clients.id, primaryContactId))
+          .limit(1)
+      : [];
+    if (primaryContact && primaryContact.companyId !== companyId)
+      return error(
+        "Le contact principal ne correspond pas au compte entreprise",
+      );
+    const [row] = await db
+      .insert(clientSites)
+      .values({
+        companyId,
+        primaryContactId,
+        name,
+        address: clean(payload.address, 400),
+        city: clean(payload.city, 100),
+        country: clean(payload.country, 80) || company.country || "Sénégal",
+        status: allowed(payload.status, ["active", "inactive"], "active"),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createDeal") {
-    const clientId = Number(payload.clientId); const title = clean(payload.title, 220);
+    const clientId = Number(payload.clientId);
+    const title = clean(payload.title, 220);
     if (!clientId || !title) return error("Client et opportunité obligatoires");
-    const [row] = await db.insert(deals).values({ clientId, title, valueXof: integer(payload.valueXof), nextAction: clean(payload.nextAction, 300) }).returning();
+    const [row] = await db
+      .insert(deals)
+      .values({
+        clientId,
+        title,
+        valueXof: integer(payload.valueXof),
+        nextAction: clean(payload.nextAction, 300),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateDealStage") {
-    await db.update(deals).set({ stage: allowed(payload.status, ["qualification", "proposal", "negotiation", "won", "lost"], "qualification") }).where(eq(deals.id, Number(payload.id)));
+    await db
+      .update(deals)
+      .set({
+        stage: allowed(
+          payload.status,
+          ["qualification", "proposal", "negotiation", "won", "lost"],
+          "qualification",
+        ),
+      })
+      .where(eq(deals.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createSalesOrder") {
-    const clientId = Number(payload.clientId); const title = clean(payload.title, 220);
+    const clientId = Number(payload.clientId);
+    const title = clean(payload.title, 220);
     if (!clientId || !title) return error("Client et objet obligatoires");
-    const [row] = await db.insert(salesOrders).values({ clientId, dealId: Number(payload.dealId) || null, number: ref("CMD"), title, totalXof: integer(payload.totalXof), deliveryDate: clean(payload.deliveryDate, 20) }).returning();
+    const [row] = await db
+      .insert(salesOrders)
+      .values({
+        clientId,
+        dealId: Number(payload.dealId) || null,
+        number: ref("CMD"),
+        title,
+        totalXof: integer(payload.totalXof),
+        deliveryDate: clean(payload.deliveryDate, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateSalesOrderStatus") {
-    await db.update(salesOrders).set({ status: allowed(payload.status, ["draft", "confirmed", "in_progress", "delivered", "cancelled"], "draft") }).where(eq(salesOrders.id, Number(payload.id)));
+    await db
+      .update(salesOrders)
+      .set({
+        status: allowed(
+          payload.status,
+          ["draft", "confirmed", "in_progress", "delivered", "cancelled"],
+          "draft",
+        ),
+      })
+      .where(eq(salesOrders.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createSupplier") {
-    const name = clean(payload.name, 180); if (!name) return error("Le fournisseur est obligatoire");
-    const [row] = await db.insert(suppliers).values({ name, contactName: clean(payload.contactName, 140), email: clean(payload.email, 180), phone: clean(payload.phone, 50), taxId: clean(payload.taxId, 80) }).returning();
+    const name = clean(payload.name, 180);
+    if (!name) return error("Le fournisseur est obligatoire");
+    const [row] = await db
+      .insert(suppliers)
+      .values({
+        name,
+        contactName: clean(payload.contactName, 140),
+        email: clean(payload.email, 180),
+        phone: clean(payload.phone, 50),
+        taxId: clean(payload.taxId, 80),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createPurchaseOrder") {
-    const supplierId = Number(payload.supplierId); const title = clean(payload.title, 220);
-    if (!supplierId || !title) return error("Fournisseur et objet obligatoires");
-    const [row] = await db.insert(purchaseOrders).values({ supplierId, projectId: Number(payload.projectId) || null, number: ref("ACH"), title, totalXof: integer(payload.totalXof), expectedDate: clean(payload.expectedDate, 20) }).returning();
+    const supplierId = Number(payload.supplierId);
+    const title = clean(payload.title, 220);
+    if (!supplierId || !title)
+      return error("Fournisseur et objet obligatoires");
+    const [row] = await db
+      .insert(purchaseOrders)
+      .values({
+        supplierId,
+        projectId: Number(payload.projectId) || null,
+        number: ref("ACH"),
+        title,
+        totalXof: integer(payload.totalXof),
+        expectedDate: clean(payload.expectedDate, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updatePurchaseOrderStatus") {
-    await db.update(purchaseOrders).set({ status: allowed(payload.status, ["draft", "approved", "ordered", "received", "cancelled"], "draft") }).where(eq(purchaseOrders.id, Number(payload.id)));
+    await db
+      .update(purchaseOrders)
+      .set({
+        status: allowed(
+          payload.status,
+          ["draft", "approved", "ordered", "received", "cancelled"],
+          "draft",
+        ),
+      })
+      .where(eq(purchaseOrders.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createProject") {
-    const clientId = Number(payload.clientId); const name = clean(payload.name, 220);
+    const clientId = Number(payload.clientId);
+    const name = clean(payload.name, 220);
     if (!clientId || !name) return error("Client et projet obligatoires");
-    const [client] = await db.select().from(clients).where(eq(clients.id, clientId)).limit(1);
+    const [client] = await db
+      .select()
+      .from(clients)
+      .where(eq(clients.id, clientId))
+      .limit(1);
     if (!client) return error("Contact client introuvable", 404);
-    const [row] = await db.insert(projects).values({ companyId: client.companyId, clientId, name, manager: clean(payload.manager, 140), budgetXof: integer(payload.budgetXof), deadline: clean(payload.deadline, 20) }).returning();
+    const [row] = await db
+      .insert(projects)
+      .values({
+        companyId: client.companyId,
+        clientId,
+        name,
+        manager: clean(payload.manager, 140),
+        budgetXof: integer(payload.budgetXof),
+        deadline: clean(payload.deadline, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateProjectProgress") {
     const progress = bounded(payload.progress);
-    await db.update(projects).set({ progress, status: progress >= 100 ? "completed" : progress > 0 ? "active" : "planned" }).where(eq(projects.id, Number(payload.id)));
+    await db
+      .update(projects)
+      .set({
+        progress,
+        status:
+          progress >= 100 ? "completed" : progress > 0 ? "active" : "planned",
+      })
+      .where(eq(projects.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createTask") {
-    const projectId = Number(payload.projectId); const title = clean(payload.title, 220);
+    const projectId = Number(payload.projectId);
+    const title = clean(payload.title, 220);
     if (!projectId || !title) return error("Projet et tâche obligatoires");
-    const [row] = await db.insert(projectTasks).values({ projectId, title, assignee: clean(payload.assignee, 140), plannedHours: integer(payload.plannedHours), dueDate: clean(payload.dueDate, 20) }).returning();
+    const [row] = await db
+      .insert(projectTasks)
+      .values({
+        projectId,
+        title,
+        assignee: clean(payload.assignee, 140),
+        plannedHours: integer(payload.plannedHours),
+        dueDate: clean(payload.dueDate, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateTaskStatus") {
-    await db.update(projectTasks).set({ status: allowed(payload.status, ["todo", "in_progress", "blocked", "done"], "todo") }).where(eq(projectTasks.id, Number(payload.id)));
+    await db
+      .update(projectTasks)
+      .set({
+        status: allowed(
+          payload.status,
+          ["todo", "in_progress", "blocked", "done"],
+          "todo",
+        ),
+      })
+      .where(eq(projectTasks.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createIntervention") {
-    const clientId = Number(payload.clientId); const title = clean(payload.title, 220);
-    if (!clientId || !title) return error("Client et intervention obligatoires");
-    const [client] = await db.select().from(clients).where(eq(clients.id, clientId)).limit(1);
+    const clientId = Number(payload.clientId);
+    const title = clean(payload.title, 220);
+    if (!clientId || !title)
+      return error("Client et intervention obligatoires");
+    const [client] = await db
+      .select()
+      .from(clients)
+      .where(eq(clients.id, clientId))
+      .limit(1);
     if (!client) return error("Contact client introuvable", 404);
     const siteId = Number(payload.siteId) || null;
-    const [selectedSite] = siteId ? await db.select().from(clientSites).where(eq(clientSites.id, siteId)).limit(1) : [];
-    if (selectedSite && selectedSite.companyId !== client.companyId) return error("Le site ne correspond pas au compte du client");
-    const siteLabel = selectedSite ? [selectedSite.name, selectedSite.address, selectedSite.city].filter(Boolean).join(" · ") : clean(payload.site, 220);
-    const [row] = await db.insert(interventions).values({ companyId: client.companyId, clientId, siteId, projectId: Number(payload.projectId) || null, title, interventionType: clean(payload.interventionType, 40) || "corrective", priority: clean(payload.priority, 20) || "normal", technician: clean(payload.technician, 140), scheduledAt: clean(payload.scheduledAt, 40), site: siteLabel }).returning();
+    const [selectedSite] = siteId
+      ? await db
+          .select()
+          .from(clientSites)
+          .where(eq(clientSites.id, siteId))
+          .limit(1)
+      : [];
+    if (selectedSite && selectedSite.companyId !== client.companyId)
+      return error("Le site ne correspond pas au compte du client");
+    const siteLabel = selectedSite
+      ? [selectedSite.name, selectedSite.address, selectedSite.city]
+          .filter(Boolean)
+          .join(" · ")
+      : clean(payload.site, 220);
+    const [row] = await db
+      .insert(interventions)
+      .values({
+        companyId: client.companyId,
+        clientId,
+        siteId,
+        projectId: Number(payload.projectId) || null,
+        title,
+        interventionType: clean(payload.interventionType, 40) || "corrective",
+        priority: clean(payload.priority, 20) || "normal",
+        technician: clean(payload.technician, 140),
+        scheduledAt: clean(payload.scheduledAt, 40),
+        site: siteLabel,
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateInterventionStatus") {
-    await db.update(interventions).set({ status: allowed(payload.status, ["planned", "assigned", "on_site", "completed", "cancelled"], "planned") }).where(eq(interventions.id, Number(payload.id)));
+    await db
+      .update(interventions)
+      .set({
+        status: allowed(
+          payload.status,
+          ["planned", "assigned", "on_site", "completed", "cancelled"],
+          "planned",
+        ),
+      })
+      .where(eq(interventions.id, Number(payload.id)));
+    return Response.json({ ok: true });
+  }
+  if (action === "scheduleIntervention") {
+    const id = Number(payload.id);
+    const scheduledAt = clean(payload.scheduledAt, 40);
+    const technician = clean(payload.technician, 140);
+    if (!id || !scheduledAt || !technician)
+      return error("Date, heure et technicien sont obligatoires");
+    const [current] = await db
+      .select()
+      .from(interventions)
+      .where(eq(interventions.id, id))
+      .limit(1);
+    if (!current) return error("Intervention introuvable", 404);
+    await db
+      .update(interventions)
+      .set({
+        scheduledAt,
+        technician,
+        status: current.status === "completed" ? "completed" : "assigned",
+      })
+      .where(eq(interventions.id, id));
+    await db
+      .insert(auditEvents)
+      .values({
+        entityType: "intervention",
+        entityId: id,
+        action: "scheduled",
+        actor: user.email.toLowerCase(),
+        metadataJson: JSON.stringify({ scheduledAt, technician }),
+      });
+    return Response.json({ ok: true });
+  }
+  if (action === "completeInterventionReport") {
+    const id = Number(payload.id);
+    const report = clean(payload.report, 5000);
+    if (!id || !report) return error("Le compte rendu est obligatoire");
+    const [current] = await db
+      .select()
+      .from(interventions)
+      .where(eq(interventions.id, id))
+      .limit(1);
+    if (!current) return error("Intervention introuvable", 404);
+    if (current.interventionType === "vgp") {
+      const controls = await db
+        .select()
+        .from(inspectionRuns)
+        .where(eq(inspectionRuns.interventionId, id));
+      if (!controls.some((control) => control.status === "completed"))
+        return error("Clôturez d’abord la checklist VGP de l’équipement");
+    }
+    await db
+      .update(interventions)
+      .set({ report, status: "completed" })
+      .where(eq(interventions.id, id));
+    await db
+      .insert(auditEvents)
+      .values({
+        entityType: "intervention",
+        entityId: id,
+        action: "report_completed",
+        actor: user.email.toLowerCase(),
+        metadataJson: JSON.stringify({ length: report.length }),
+      });
     return Response.json({ ok: true });
   }
   if (action === "createAsset") {
-    const clientId = Number(payload.clientId); const name = clean(payload.name, 220);
+    const clientId = Number(payload.clientId);
+    const name = clean(payload.name, 220);
     if (!clientId || !name) return error("Client et équipement obligatoires");
-    const [row] = await db.insert(maintenanceAssets).values({ clientId, name, serialNumber: clean(payload.serialNumber, 100), location: clean(payload.location, 200), maintenancePlan: clean(payload.maintenancePlan, 60) || "preventive", nextMaintenance: clean(payload.nextMaintenance, 20) }).returning();
+    const [row] = await db
+      .insert(maintenanceAssets)
+      .values({
+        clientId,
+        name,
+        assetType: clean(payload.assetType, 80) || "equipment",
+        manufacturer: clean(payload.manufacturer, 100),
+        model: clean(payload.model, 100),
+        serialNumber: clean(payload.serialNumber, 100),
+        location: clean(payload.location, 200),
+        maintenancePlan: clean(payload.maintenancePlan, 60) || "preventive",
+        controlFamily: clean(payload.controlFamily, 80) || "vgp_lifting",
+        controlFrequencyMonths: Math.min(
+          60,
+          Math.max(1, integer(payload.controlFrequencyMonths) || 12),
+        ),
+        nextMaintenance: clean(payload.nextMaintenance, 20),
+        qrToken: crypto.randomUUID().replaceAll("-", ""),
+      })
+      .returning();
+    await db
+      .insert(auditEvents)
+      .values({
+        entityType: "asset",
+        entityId: row.id,
+        action: "created",
+        actor: user.email.toLowerCase(),
+        metadataJson: JSON.stringify({ controlFamily: row.controlFamily }),
+      });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createInventoryItem") {
-    const name = clean(payload.name, 220); if (!name) return error("Désignation obligatoire");
-    const [row] = await db.insert(inventoryItems).values({ sku: clean(payload.sku, 80) || ref("EEG"), name, category: clean(payload.category, 100) || "Consommable", quantity: integer(payload.quantity), minimumStock: integer(payload.minimumStock), unit: clean(payload.unit, 30) || "unité", location: clean(payload.location, 160) }).returning();
+    const name = clean(payload.name, 220);
+    if (!name) return error("Désignation obligatoire");
+    const [row] = await db
+      .insert(inventoryItems)
+      .values({
+        sku: clean(payload.sku, 80) || ref("EEG"),
+        name,
+        category: clean(payload.category, 100) || "Consommable",
+        quantity: integer(payload.quantity),
+        minimumStock: integer(payload.minimumStock),
+        unit: clean(payload.unit, 30) || "unité",
+        location: clean(payload.location, 160),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateInventoryQuantity") {
-    const quantity = integer(payload.quantity); const id = Number(payload.id);
-    await db.update(inventoryItems).set({ quantity }).where(eq(inventoryItems.id, id));
-    const [item] = await db.select().from(inventoryItems).where(eq(inventoryItems.id, id)).limit(1);
-    if (item && quantity <= item.minimumStock) await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: "Seuil de stock atteint", message: `${item.name} : ${quantity} ${item.unit} disponibles`, type: "warning", entityType: "inventory", entityId: item.id });
+    const quantity = integer(payload.quantity);
+    const id = Number(payload.id);
+    await db
+      .update(inventoryItems)
+      .set({ quantity })
+      .where(eq(inventoryItems.id, id));
+    const [item] = await db
+      .select()
+      .from(inventoryItems)
+      .where(eq(inventoryItems.id, id))
+      .limit(1);
+    if (item && quantity <= item.minimumStock)
+      await db
+        .insert(notifications)
+        .values({
+          userEmail: user.email.toLowerCase(),
+          title: "Seuil de stock atteint",
+          message: `${item.name} : ${quantity} ${item.unit} disponibles`,
+          type: "warning",
+          entityType: "inventory",
+          entityId: item.id,
+        });
     return Response.json({ ok: true });
   }
   if (action === "createDocument") {
-    const clientId = Number(payload.clientId); const title = clean(payload.title, 220); const kind = payload.kind === "invoice" ? "invoice" : "quote";
+    const clientId = Number(payload.clientId);
+    const title = clean(payload.title, 220);
+    const kind = payload.kind === "invoice" ? "invoice" : "quote";
     if (!clientId || !title) return error("Client et objet obligatoires");
-    const [client] = await db.select().from(clients).where(eq(clients.id, clientId)).limit(1);
+    const [client] = await db
+      .select()
+      .from(clients)
+      .where(eq(clients.id, clientId))
+      .limit(1);
     if (!client) return error("Contact client introuvable", 404);
-    const [row] = await db.insert(documents).values({ companyId: client.companyId, clientId, dealId: Number(payload.dealId) || null, kind, number: ref(kind === "invoice" ? "FAC" : "DEV"), title, totalXof: integer(payload.totalXof), depositPercent: bounded(payload.depositPercent), dueDate: clean(payload.dueDate, 20), notes: clean(payload.notes, 2000), paymentToken: crypto.randomUUID().replaceAll("-", "") }).returning();
+    const totalXof = integer(payload.totalXof);
+    const [row] = await db
+      .insert(documents)
+      .values({
+        companyId: client.companyId,
+        clientId,
+        dealId: Number(payload.dealId) || null,
+        kind,
+        number: ref(kind === "invoice" ? "FAC" : "DEV"),
+        title,
+        subtotalXof: totalXof,
+        totalXof,
+        depositPercent: bounded(payload.depositPercent),
+        dueDate: clean(payload.dueDate, 20),
+        notes: clean(payload.notes, 2000),
+        paymentToken: crypto.randomUUID().replaceAll("-", ""),
+      })
+      .returning();
+    return Response.json({ row }, { status: 201 });
+  }
+  if (action === "createDetailedDocument") {
+    const clientId = Number(payload.clientId);
+    const title = clean(payload.title, 220);
+    const kind = payload.kind === "invoice" ? "invoice" : "quote";
+    if (!clientId || !title) return error("Client et objet obligatoires");
+    const [client] = await db
+      .select()
+      .from(clients)
+      .where(eq(clients.id, clientId))
+      .limit(1);
+    if (!client) return error("Contact client introuvable", 404);
+    const sourceLines = Array.isArray(payload.lines) ? payload.lines : [];
+    const lines = sourceLines
+      .map((entry, index) => {
+        const line =
+          entry && typeof entry === "object"
+            ? (entry as Record<string, unknown>)
+            : {};
+        const description = clean(line.description, 300);
+        const quantity = Math.max(1, integer(line.quantity));
+        const unitPriceXof = integer(line.unitPriceXof);
+        const vatRate = Math.min(100, integer(line.vatRate));
+        return {
+          description,
+          quantity,
+          unit: clean(line.unit, 30) || "u",
+          unitPriceXof,
+          vatRate,
+          lineTotalXof: quantity * unitPriceXof,
+          sortOrder: index,
+        };
+      })
+      .filter((line) => line.description && line.unitPriceXof > 0);
+    if (!lines.length)
+      return error("Ajoutez au moins une ligne chiffrée au document");
+    const subtotalXof = lines.reduce((sum, line) => sum + line.lineTotalXof, 0);
+    const vatXof = lines.reduce(
+      (sum, line) => sum + Math.round((line.lineTotalXof * line.vatRate) / 100),
+      0,
+    );
+    const [row] = await db
+      .insert(documents)
+      .values({
+        companyId: client.companyId,
+        clientId,
+        dealId: Number(payload.dealId) || null,
+        kind,
+        number: ref(kind === "invoice" ? "FAC" : "DEV"),
+        title,
+        status: kind === "quote" ? "sent" : "draft",
+        subtotalXof,
+        vatXof,
+        totalXof: subtotalXof + vatXof,
+        depositPercent: bounded(payload.depositPercent),
+        dueDate: clean(payload.dueDate, 20),
+        notes: clean(payload.notes, 2000),
+        paymentToken: crypto.randomUUID().replaceAll("-", ""),
+      })
+      .returning();
+    await db
+      .insert(documentLines)
+      .values(lines.map((line) => ({ ...line, documentId: row.id })));
+    await db
+      .insert(auditEvents)
+      .values({
+        entityType: "document",
+        entityId: row.id,
+        action: "created_detailed",
+        actor: user.email.toLowerCase(),
+        metadataJson: JSON.stringify({
+          kind,
+          lineCount: lines.length,
+          totalXof: row.totalXof,
+        }),
+      });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createDocumentFromIntervention") {
     const interventionId = Number(payload.interventionId);
-    const [intervention] = await db.select().from(interventions).where(eq(interventions.id, interventionId)).limit(1);
+    const [intervention] = await db
+      .select()
+      .from(interventions)
+      .where(eq(interventions.id, interventionId))
+      .limit(1);
     if (!intervention) return error("Intervention introuvable", 404);
     const kind = payload.kind === "invoice" ? "invoice" : "quote";
-    const title = clean(payload.title, 220) || `${kind === "invoice" ? "Facturation" : "Devis"} · ${intervention.title}`;
-    const [row] = await db.insert(documents).values({
-      companyId: intervention.companyId,
-      clientId: intervention.clientId,
-      kind,
-      number: ref(kind === "invoice" ? "FAC" : "DEV"),
-      title,
-      totalXof: integer(payload.totalXof),
-      depositPercent: bounded(payload.depositPercent),
-      dueDate: clean(payload.dueDate, 20),
-      notes: clean(payload.notes, 2000) || `Document créé depuis l’intervention #${intervention.id}.`,
-      paymentToken: crypto.randomUUID().replaceAll("-", ""),
-    }).returning();
-    await db.insert(interventionDocuments).values({ interventionId, documentId: row.id });
+    const title =
+      clean(payload.title, 220) ||
+      `${kind === "invoice" ? "Facturation" : "Devis"} · ${intervention.title}`;
+    const [row] = await db
+      .insert(documents)
+      .values({
+        companyId: intervention.companyId,
+        clientId: intervention.clientId,
+        kind,
+        number: ref(kind === "invoice" ? "FAC" : "DEV"),
+        title,
+        subtotalXof: integer(payload.totalXof),
+        totalXof: integer(payload.totalXof),
+        depositPercent: bounded(payload.depositPercent),
+        dueDate: clean(payload.dueDate, 20),
+        notes:
+          clean(payload.notes, 2000) ||
+          `Document créé depuis l’intervention #${intervention.id}.`,
+        paymentToken: crypto.randomUUID().replaceAll("-", ""),
+      })
+      .returning();
+    await db
+      .insert(interventionDocuments)
+      .values({ interventionId, documentId: row.id });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateDocumentStatus") {
-    await db.update(documents).set({ status: allowed(payload.status, ["draft", "sent", "accepted", "paid", "cancelled"], "draft") }).where(eq(documents.id, Number(payload.id)));
+    await db
+      .update(documents)
+      .set({
+        status: allowed(
+          payload.status,
+          ["draft", "sent", "accepted", "refused", "paid", "cancelled"],
+          "draft",
+        ),
+      })
+      .where(eq(documents.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createEmployee") {
-    const fullName = clean(payload.fullName, 160); if (!fullName) return error("Le nom du collaborateur est obligatoire");
-    const [row] = await db.insert(employees).values({ employeeNumber: clean(payload.employeeNumber, 60) || ref("EEG-RH"), fullName, jobTitle: clean(payload.jobTitle, 120), department: clean(payload.department, 100), email: clean(payload.email, 180), phone: clean(payload.phone, 50), qualification: clean(payload.qualification, 300) }).returning();
+    const fullName = clean(payload.fullName, 160);
+    if (!fullName) return error("Le nom du collaborateur est obligatoire");
+    const [row] = await db
+      .insert(employees)
+      .values({
+        employeeNumber: clean(payload.employeeNumber, 60) || ref("EEG-RH"),
+        fullName,
+        jobTitle: clean(payload.jobTitle, 120),
+        department: clean(payload.department, 100),
+        email: clean(payload.email, 180),
+        phone: clean(payload.phone, 50),
+        qualification: clean(payload.qualification, 300),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createLeaveRequest") {
-    const employeeId = Number(payload.employeeId); const startDate = clean(payload.startDate, 20); const endDate = clean(payload.endDate, 20);
-    if (!employeeId || !startDate || !endDate) return error("Collaborateur et dates obligatoires");
-    const [row] = await db.insert(leaveRequests).values({ employeeId, leaveType: clean(payload.leaveType, 40) || "annual", startDate, endDate }).returning();
+    const employeeId = Number(payload.employeeId);
+    const startDate = clean(payload.startDate, 20);
+    const endDate = clean(payload.endDate, 20);
+    if (!employeeId || !startDate || !endDate)
+      return error("Collaborateur et dates obligatoires");
+    const [row] = await db
+      .insert(leaveRequests)
+      .values({
+        employeeId,
+        leaveType: clean(payload.leaveType, 40) || "annual",
+        startDate,
+        endDate,
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateLeaveStatus") {
-    await db.update(leaveRequests).set({ status: allowed(payload.status, ["pending", "approved", "rejected", "cancelled"], "pending") }).where(eq(leaveRequests.id, Number(payload.id)));
+    await db
+      .update(leaveRequests)
+      .set({
+        status: allowed(
+          payload.status,
+          ["pending", "approved", "rejected", "cancelled"],
+          "pending",
+        ),
+      })
+      .where(eq(leaveRequests.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createTimeEntry") {
-    const employeeId = Number(payload.employeeId); const workDate = clean(payload.workDate, 20);
-    if (!employeeId || !workDate) return error("Collaborateur et date obligatoires");
-    const [row] = await db.insert(timeEntries).values({ employeeId, projectId: Number(payload.projectId) || null, interventionId: Number(payload.interventionId) || null, workDate, hours: integer(payload.hours), description: clean(payload.description, 600) }).returning();
+    const employeeId = Number(payload.employeeId);
+    const workDate = clean(payload.workDate, 20);
+    if (!employeeId || !workDate)
+      return error("Collaborateur et date obligatoires");
+    const [row] = await db
+      .insert(timeEntries)
+      .values({
+        employeeId,
+        projectId: Number(payload.projectId) || null,
+        interventionId: Number(payload.interventionId) || null,
+        workDate,
+        hours: integer(payload.hours),
+        description: clean(payload.description, 600),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "createQualityRecord") {
-    const title = clean(payload.title, 220); if (!title) return error("Objet qualité obligatoire");
-    const [row] = await db.insert(qualityRecords).values({ projectId: Number(payload.projectId) || null, recordType: clean(payload.recordType, 50) || "inspection", title, severity: clean(payload.severity, 30) || "low", owner: clean(payload.owner, 140), dueDate: clean(payload.dueDate, 20) }).returning();
+    const title = clean(payload.title, 220);
+    if (!title) return error("Objet qualité obligatoire");
+    const [row] = await db
+      .insert(qualityRecords)
+      .values({
+        projectId: Number(payload.projectId) || null,
+        recordType: clean(payload.recordType, 50) || "inspection",
+        title,
+        severity: clean(payload.severity, 30) || "low",
+        owner: clean(payload.owner, 140),
+        dueDate: clean(payload.dueDate, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateQualityStatus") {
-    await db.update(qualityRecords).set({ status: allowed(payload.status, ["open", "in_progress", "verified", "closed"], "open") }).where(eq(qualityRecords.id, Number(payload.id)));
+    await db
+      .update(qualityRecords)
+      .set({
+        status: allowed(
+          payload.status,
+          ["open", "in_progress", "verified", "closed"],
+          "open",
+        ),
+      })
+      .where(eq(qualityRecords.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createHseEvent") {
-    const title = clean(payload.title, 220); if (!title) return error("Objet HSE obligatoire");
-    const [row] = await db.insert(hseEvents).values({ projectId: Number(payload.projectId) || null, eventType: clean(payload.eventType, 60) || "inspection", title, severity: clean(payload.severity, 30) || "low", actionOwner: clean(payload.actionOwner, 140), dueDate: clean(payload.dueDate, 20) }).returning();
-    if (["high", "critical"].includes(row.severity)) await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: "Alerte HSE", message: `${row.title} · gravité ${row.severity}`, type: "critical", entityType: "hse", entityId: row.id });
+    const title = clean(payload.title, 220);
+    if (!title) return error("Objet HSE obligatoire");
+    const [row] = await db
+      .insert(hseEvents)
+      .values({
+        projectId: Number(payload.projectId) || null,
+        eventType: clean(payload.eventType, 60) || "inspection",
+        title,
+        severity: clean(payload.severity, 30) || "low",
+        actionOwner: clean(payload.actionOwner, 140),
+        dueDate: clean(payload.dueDate, 20),
+      })
+      .returning();
+    if (["high", "critical"].includes(row.severity))
+      await db
+        .insert(notifications)
+        .values({
+          userEmail: user.email.toLowerCase(),
+          title: "Alerte HSE",
+          message: `${row.title} · gravité ${row.severity}`,
+          type: "critical",
+          entityType: "hse",
+          entityId: row.id,
+        });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateHseStatus") {
-    await db.update(hseEvents).set({ status: allowed(payload.status, ["open", "in_progress", "verified", "closed"], "open") }).where(eq(hseEvents.id, Number(payload.id)));
+    await db
+      .update(hseEvents)
+      .set({
+        status: allowed(
+          payload.status,
+          ["open", "in_progress", "verified", "closed"],
+          "open",
+        ),
+      })
+      .where(eq(hseEvents.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createFleetVehicle") {
-    const registration = clean(payload.registration, 60); const makeModel = clean(payload.makeModel, 160);
-    if (!registration || !makeModel) return error("Immatriculation et véhicule obligatoires");
-    const [row] = await db.insert(fleetVehicles).values({ registration, makeModel, vehicleType: clean(payload.vehicleType, 60) || "utility", driver: clean(payload.driver, 140), nextService: clean(payload.nextService, 20) }).returning();
+    const registration = clean(payload.registration, 60);
+    const makeModel = clean(payload.makeModel, 160);
+    if (!registration || !makeModel)
+      return error("Immatriculation et véhicule obligatoires");
+    const [row] = await db
+      .insert(fleetVehicles)
+      .values({
+        registration,
+        makeModel,
+        vehicleType: clean(payload.vehicleType, 60) || "utility",
+        driver: clean(payload.driver, 140),
+        nextService: clean(payload.nextService, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateFleetStatus") {
-    await db.update(fleetVehicles).set({ status: allowed(payload.status, ["available", "assigned", "maintenance", "unavailable"], "available") }).where(eq(fleetVehicles.id, Number(payload.id)));
+    await db
+      .update(fleetVehicles)
+      .set({
+        status: allowed(
+          payload.status,
+          ["available", "assigned", "maintenance", "unavailable"],
+          "available",
+        ),
+      })
+      .where(eq(fleetVehicles.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createExpense") {
-    const label = clean(payload.label, 220); const expenseDate = clean(payload.expenseDate, 20);
+    const label = clean(payload.label, 220);
+    const expenseDate = clean(payload.expenseDate, 20);
     if (!label || !expenseDate) return error("Libellé et date obligatoires");
-    const [row] = await db.insert(expenseEntries).values({ projectId: Number(payload.projectId) || null, supplierId: Number(payload.supplierId) || null, category: clean(payload.category, 100) || "Divers", label, amountXof: integer(payload.amountXof), expenseDate }).returning();
+    const [row] = await db
+      .insert(expenseEntries)
+      .values({
+        projectId: Number(payload.projectId) || null,
+        supplierId: Number(payload.supplierId) || null,
+        category: clean(payload.category, 100) || "Divers",
+        label,
+        amountXof: integer(payload.amountXof),
+        expenseDate,
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateExpenseStatus") {
-    await db.update(expenseEntries).set({ status: allowed(payload.status, ["pending", "approved", "paid", "rejected"], "pending") }).where(eq(expenseEntries.id, Number(payload.id)));
+    await db
+      .update(expenseEntries)
+      .set({
+        status: allowed(
+          payload.status,
+          ["pending", "approved", "paid", "rejected"],
+          "pending",
+        ),
+      })
+      .where(eq(expenseEntries.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createWorkOrder") {
-    const title = clean(payload.title, 220); if (!title) return error("Ordre de travail obligatoire");
-    const [row] = await db.insert(workOrders).values({ projectId: Number(payload.projectId) || null, reference: ref("OT"), title, plannedStart: clean(payload.plannedStart, 20), plannedEnd: clean(payload.plannedEnd, 20) }).returning();
+    const title = clean(payload.title, 220);
+    if (!title) return error("Ordre de travail obligatoire");
+    const [row] = await db
+      .insert(workOrders)
+      .values({
+        projectId: Number(payload.projectId) || null,
+        reference: ref("OT"),
+        title,
+        plannedStart: clean(payload.plannedStart, 20),
+        plannedEnd: clean(payload.plannedEnd, 20),
+      })
+      .returning();
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateWorkOrderProgress") {
     const progress = bounded(payload.progress);
-    await db.update(workOrders).set({ progress, status: progress >= 100 ? "completed" : progress > 0 ? "in_progress" : "planned" }).where(eq(workOrders.id, Number(payload.id)));
+    await db
+      .update(workOrders)
+      .set({
+        progress,
+        status:
+          progress >= 100
+            ? "completed"
+            : progress > 0
+              ? "in_progress"
+              : "planned",
+      })
+      .where(eq(workOrders.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   if (action === "createTicket") {
-    const clientId = Number(payload.clientId); const title = clean(payload.title, 220);
+    const clientId = Number(payload.clientId);
+    const title = clean(payload.title, 220);
     if (!clientId || !title) return error("Client et objet obligatoires");
-    const [row] = await db.insert(serviceTickets).values({ clientId, title, description: clean(payload.description, 1500), priority: clean(payload.priority, 20) || "normal", assignedTo: clean(payload.assignedTo, 140) }).returning();
-    if (["high", "critical"].includes(row.priority)) await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: "Ticket SAV prioritaire", message: row.title, type: "warning", entityType: "ticket", entityId: row.id });
+    const [row] = await db
+      .insert(serviceTickets)
+      .values({
+        clientId,
+        title,
+        description: clean(payload.description, 1500),
+        priority: clean(payload.priority, 20) || "normal",
+        assignedTo: clean(payload.assignedTo, 140),
+      })
+      .returning();
+    if (["high", "critical"].includes(row.priority))
+      await db
+        .insert(notifications)
+        .values({
+          userEmail: user.email.toLowerCase(),
+          title: "Ticket SAV prioritaire",
+          message: row.title,
+          type: "warning",
+          entityType: "ticket",
+          entityId: row.id,
+        });
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateTicketStatus") {
-    await db.update(serviceTickets).set({ status: allowed(payload.status, ["open", "assigned", "in_progress", "resolved", "closed"], "open") }).where(eq(serviceTickets.id, Number(payload.id)));
+    await db
+      .update(serviceTickets)
+      .set({
+        status: allowed(
+          payload.status,
+          ["open", "assigned", "in_progress", "resolved", "closed"],
+          "open",
+        ),
+      })
+      .where(eq(serviceTickets.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
   return error("Action inconnue");

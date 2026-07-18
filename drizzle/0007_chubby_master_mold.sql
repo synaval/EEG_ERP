@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `quote_decisions_document_idx` ON `quote_decisions` (`document_id`);
