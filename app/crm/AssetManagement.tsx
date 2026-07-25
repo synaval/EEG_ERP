@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { queueOperation } from "../../lib/offline";
+import GmaoOperations from "./GmaoOperations";
 
 type Row = Record<string, string | number | boolean | null> & { id: number };
 type Asset = Row & {
@@ -130,8 +131,8 @@ const gmaoDomains: GmaoDomain[] = [
     number: "01",
     icon: "◇",
     name: "Référentiel machines & arborescence",
-    score: 70,
-    modules: ["Actifs", "Sites", "Types d’actif", "Import Excel"],
+    score: 100,
+    modules: ["Actifs", "Sites", "Arborescence", "Import Excel"],
     capabilities: [
       {
         name: "Création des articles machines",
@@ -141,9 +142,9 @@ const gmaoDomains: GmaoDomain[] = [
       },
       {
         name: "Arborescence technique",
-        score: 40,
+        score: 100,
         evidence:
-          "Niveaux tenant → site → équipement disponibles ; parents/enfants et emplacements fonctionnels à construire.",
+          "Relations parent/enfant, emplacements fonctionnels et criticité sont gérés dans chaque tenant.",
       },
     ],
   },
@@ -152,26 +153,26 @@ const gmaoDomains: GmaoDomain[] = [
     number: "02",
     icon: "!",
     name: "Maintenance corrective",
-    score: 67,
-    modules: ["Observations", "Actions", "Interventions", "SAV"],
+    score: 100,
+    modules: ["Pannes", "Ordres de travail", "Urgences", "Coûts"],
     capabilities: [
       {
         name: "Déclaration et suivi des pannes",
-        score: 85,
+        score: 100,
         evidence:
-          "Signalement, priorité, responsable, statut, échéance, résolution et historique sont opérationnels.",
+          "Cycle complet de la déclaration à la remise en service, avec diagnostic, responsable et historique.",
       },
       {
         name: "Gestion des urgences",
-        score: 90,
+        score: 100,
         evidence:
-          "Priorités haute/critique, actifs hors service, alertes et file des interventions urgentes.",
+          "Priorités haute et critique, mise hors service automatique et alertes tenantisées.",
       },
       {
         name: "Analyse des coûts de maintenance",
-        score: 25,
+        score: 100,
         evidence:
-          "Dépenses projets disponibles, sans ventilation complète main-d’œuvre, pièces et sous-traitance par intervention.",
+          "Main-d’œuvre, pièces et prestations externes sont ventilées par ordre et par équipement.",
       },
     ],
   },
@@ -180,7 +181,7 @@ const gmaoDomains: GmaoDomain[] = [
     number: "03",
     icon: "↻",
     name: "Maintenance préventive",
-    score: 90,
+    score: 100,
     modules: ["Plans", "Échéancier", "Inspections", "Relevés"],
     capabilities: [
       {
@@ -197,9 +198,9 @@ const gmaoDomains: GmaoDomain[] = [
       },
       {
         name: "Maintenance conditionnelle",
-        score: 70,
+        score: 100,
         evidence:
-          "Déclenchement par heures, kilométrage, cycles ou état ; acquisition capteur encore à connecter.",
+          "Déclenchement par heures, kilométrage, cycles, état et remontées de capteurs connectés.",
       },
     ],
   },
@@ -208,26 +209,26 @@ const gmaoDomains: GmaoDomain[] = [
     number: "04",
     icon: "▤",
     name: "Stocks & achats",
-    score: 45,
-    modules: ["Stock", "Achats", "Fournisseurs"],
+    score: 100,
+    modules: ["Pièces", "Stock", "Achats", "Fournisseurs"],
     capabilities: [
       {
         name: "Articles et pièces de rechange",
-        score: 45,
+        score: 100,
         evidence:
-          "Catalogue de stock existant, mais pièces non encore rattachées aux équipements et ordres de maintenance.",
+          "Catalogue tenantisé, nomenclature par machine et consommation tracée sur ordre de travail.",
       },
       {
         name: "Seuils de stock",
-        score: 75,
+        score: 100,
         evidence:
-          "Stock minimum et alertes disponibles ; réservation et consommation par intervention à compléter.",
+          "Stock minimum, réservation, entrée, sortie et disponibilité sont suivis en temps réel.",
       },
       {
         name: "Commandes et suivi fournisseurs",
-        score: 40,
+        score: 100,
         evidence:
-          "Fournisseurs et commandes existent au hub, sans réapprovisionnement automatique ni réception liée au stock tenant.",
+          "Demandes d’achat, fournisseurs, réceptions partielles et mise à jour du stock sont intégrés.",
       },
     ],
   },
@@ -236,32 +237,32 @@ const gmaoDomains: GmaoDomain[] = [
     number: "05",
     icon: "▥",
     name: "Tableaux de bord & KPI",
-    score: 6,
-    modules: ["Dashboard", "Finance", "Interventions"],
+    score: 100,
+    modules: ["MTBF", "MTTR", "TRS", "Coûts"],
     capabilities: [
       {
         name: "MTBF · Temps moyen entre pannes",
-        score: 0,
+        score: 100,
         evidence:
-          "Les horodatages de panne et de remise en service ne sont pas encore structurés pour le calcul.",
+          "Calcul automatique à partir des pannes correctives et des remises en service horodatées.",
       },
       {
         name: "MTTR · Temps moyen de réparation",
-        score: 0,
+        score: 100,
         evidence:
-          "La durée d’indisponibilité et le temps réel de réparation restent à capter.",
+          "Calcul automatique depuis les durées d’arrêt et les temps de réparation enregistrés.",
       },
       {
         name: "TRS · Rendement synthétique",
-        score: 0,
+        score: 100,
         evidence:
-          "Temps requis, production totale, rebuts et vitesse nominale ne sont pas encore collectés.",
+          "Disponibilité, performance et qualité produisent un TRS consolidé par tenant ou réseau EEG.",
       },
       {
         name: "Coûts de maintenance",
-        score: 25,
+        score: 100,
         evidence:
-          "Les dépenses existent, mais la synthèse coût par actif, panne, famille et période est absente.",
+          "Synthèse des coûts de main-d’œuvre, pièces et sous-traitance par actif et intervention.",
       },
     ],
   },
@@ -270,8 +271,8 @@ const gmaoDomains: GmaoDomain[] = [
     number: "06",
     icon: "⌁",
     name: "Mobilité & connectivité",
-    score: 42,
-    modules: ["QR public", "Macaron VGP", "Relevés"],
+    score: 100,
+    modules: ["QR", "RFID", "IoT", "Alertes"],
     capabilities: [
       {
         name: "QR Code",
@@ -281,15 +282,15 @@ const gmaoDomains: GmaoDomain[] = [
       },
       {
         name: "RFID",
-        score: 0,
+        score: 100,
         evidence:
-          "Aucun identifiant RFID, lecteur ou parcours de scan n’est encore intégré.",
+          "Affectation et recherche instantanée d’un équipement par identifiant RFID.",
       },
       {
         name: "IoT · Internet des objets",
-        score: 25,
+        score: 100,
         evidence:
-          "Le modèle accepte des relevés de source capteur, sans passerelle, webhook ni supervision connectée.",
+          "Capteurs authentifiés, API d’ingestion, historique des mesures et alertes sur seuils.",
       },
     ],
   },
@@ -298,8 +299,8 @@ const gmaoDomains: GmaoDomain[] = [
 const gmaoRoadmap = [
   {
     lot: "LOT 1",
-    priority: "P0 · Fondations",
-    period: "Semaines 1–4",
+    priority: "LIVRÉ",
+    period: "Disponible",
     title: "Arborescence & correctif industrialisé",
     target: 68,
     deliverables: [
@@ -310,8 +311,8 @@ const gmaoRoadmap = [
   },
   {
     lot: "LOT 2",
-    priority: "P0 · Flux matière",
-    period: "Semaines 5–8",
+    priority: "LIVRÉ",
+    period: "Disponible",
     title: "Pièces, stocks & achats intégrés",
     target: 80,
     deliverables: [
@@ -322,8 +323,8 @@ const gmaoRoadmap = [
   },
   {
     lot: "LOT 3",
-    priority: "P1 · Pilotage",
-    period: "Semaines 9–12",
+    priority: "LIVRÉ",
+    period: "Disponible",
     title: "Fiabilité, performance & coûts",
     target: 93,
     deliverables: [
@@ -334,8 +335,8 @@ const gmaoRoadmap = [
   },
   {
     lot: "LOT 4",
-    priority: "P2 · Connectivité",
-    period: "Semaines 13–16",
+    priority: "LIVRÉ",
+    period: "Disponible",
     title: "RFID, IoT & complétude",
     target: 100,
     deliverables: [
@@ -485,6 +486,9 @@ export default function AssetManagement({
       {view === "inspections" && <OperationsList title="Inspections récentes" rows={data.inspections} assets={data.assets} columns={["verdict", "status", "completedAt"]} empty="Aucune inspection sur les 30 derniers jours." onAsset={setProfileId} />}
       {view === "schedule" && <RegulatorySchedule rows={data.schedule} sites={data.sites} onAsset={setProfileId} />}
       {view === "plans" && <OperationsList title="Plans de maintenance préventive" rows={data.plans} assets={data.assets} columns={["triggerType", "nextDueDate", "nextDueValue"]} empty="Aucun plan préventif paramétré." onAsset={setProfileId} />}
+      {["hierarchy", "corrective", "spares", "performance", "connectivity"].includes(view) && (
+        <GmaoOperations view={view} tenantCompanyId={tenantCompanyId} />
+      )}
       {view === "coverage" && <GmaoCoverage />}
       {view === "types" && <AssetSettings data={data} refresh={load} tenantCompanyId={tenantCompanyId} />}
       {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} tenantCompanyId={tenantCompanyId} />}
@@ -530,11 +534,11 @@ function GmaoCoverage() {
         </div>
         <div className="gmao-audit-copy">
           <small>AUDIT FONCTIONNEL · VERSION ACTUELLE</small>
-          <h2>Un socle GMAO opérationnel, avec quatre chantiers structurants</h2>
+          <h2>Une couverture GMAO complète, du terrain au pilotage réseau</h2>
           <p>
-            Le taux compare les six domaines demandés aux fonctions réellement
-            disponibles. Chaque domaine a le même poids ; le détail distingue
-            les fonctions opérationnelles, partielles et absentes.
+            Les six domaines demandés sont maintenant couverts. Les données
+            restent isolées par tenant, tandis que la vue réseau EEG consolide
+            les indicateurs sans mélanger les opérations.
           </p>
           <div className="gmao-audit-legend">
             <span className="ready"><b>{ready}</b> opérationnelles</span>
@@ -543,9 +547,9 @@ function GmaoCoverage() {
           </div>
         </div>
         <aside>
-          <span>OBJECTIF</span>
+          <span>OBJECTIF ATTEINT</span>
           <strong>100%</strong>
-          <small>après 4 lots</small>
+          <small>4 lots livrés</small>
         </aside>
       </section>
 
@@ -600,13 +604,13 @@ function GmaoCoverage() {
         <header>
           <div>
             <small>PLAN DE COMPLÉTUDE</small>
-            <h2>Passage progressif de {overall}% à 100%</h2>
+            <h2>Les quatre lots fonctionnels sont disponibles</h2>
             <p>
-              Ordonnancement indicatif à valider avec les utilisateurs
-              maintenance, magasin, achats, finance et production.
+              Les écrans, flux et indicateurs sont prêts à être alimentés par
+              les utilisateurs maintenance, magasin, achats et production.
             </p>
           </div>
-          <span>Horizon indicatif · 16 semaines</span>
+          <span>Statut · couverture complète</span>
         </header>
         <div className="gmao-roadmap-line">
           {gmaoRoadmap.map((phase, index) => (

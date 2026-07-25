@@ -305,6 +305,7 @@ export const maintenanceAssets = sqliteTable("maintenance_assets", {
   companyId: integer("company_id").references(() => companies.id),
   siteId: integer("site_id").references(() => clientSites.id),
   assetTypeId: integer("asset_type_id"),
+  parentAssetId: integer("parent_asset_id"),
   uniqueCode: text("unique_code").notNull().default(""),
   name: text("name").notNull(),
   assetType: text("asset_type").notNull().default("equipment"),
@@ -312,6 +313,8 @@ export const maintenanceAssets = sqliteTable("maintenance_assets", {
   model: text("model").notNull().default(""),
   serialNumber: text("serial_number").notNull().default(""),
   location: text("location").notNull().default(""),
+  functionalLocation: text("functional_location").notNull().default(""),
+  criticality: text("criticality").notNull().default("medium"),
   description: text("description").notNull().default(""),
   supplierName: text("supplier_name").notNull().default(""),
   acquisitionDate: text("acquisition_date").notNull().default(""),
@@ -334,6 +337,7 @@ export const maintenanceAssets = sqliteTable("maintenance_assets", {
   nextControlAt: text("next_control_at").notNull().default(""),
   complianceStatus: text("compliance_status").notNull().default("unknown"),
   qrToken: text("qr_token").unique(),
+  rfidTag: text("rfid_tag").unique(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (table) => [uniqueIndex("maintenance_assets_unique_code_idx").on(table.companyId, table.uniqueCode)]);
 
@@ -474,17 +478,29 @@ export const auditEvents = sqliteTable("audit_events", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-export const inventoryItems = sqliteTable("inventory_items", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  sku: text("sku").notNull().unique(),
-  name: text("name").notNull(),
-  category: text("category").notNull(),
-  quantity: integer("quantity").notNull().default(0),
-  minimumStock: integer("minimum_stock").notNull().default(0),
-  unit: text("unit").notNull().default("unité"),
-  location: text("location").notNull().default(""),
-  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+export const inventoryItems = sqliteTable(
+  "inventory_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    companyId: integer("company_id").references(() => companies.id),
+    sku: text("sku").notNull(),
+    name: text("name").notNull(),
+    category: text("category").notNull(),
+    quantity: integer("quantity").notNull().default(0),
+    minimumStock: integer("minimum_stock").notNull().default(0),
+    unit: text("unit").notNull().default("unité"),
+    location: text("location").notNull().default(""),
+    unitCostXof: integer("unit_cost_xof").notNull().default(0),
+    reservedQuantity: integer("reserved_quantity").notNull().default(0),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("inventory_items_company_sku_idx").on(
+      table.companyId,
+      table.sku,
+    ),
+  ],
+);
 
 export const serviceTickets = sqliteTable("service_tickets", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -511,6 +527,7 @@ export const hseEvents = sqliteTable("hse_events", {
 
 export const suppliers = sqliteTable("suppliers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   name: text("name").notNull(),
   contactName: text("contact_name").notNull().default(""),
   email: text("email").notNull().default(""),
@@ -534,15 +551,143 @@ export const salesOrders = sqliteTable("sales_orders", {
 
 export const purchaseOrders = sqliteTable("purchase_orders", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
   projectId: integer("project_id").references(() => projects.id),
+  inventoryItemId: integer("inventory_item_id").references(() => inventoryItems.id),
   number: text("number").notNull().unique(),
   title: text("title").notNull(),
   status: text("status").notNull().default("draft"),
   totalXof: integer("total_xof").notNull().default(0),
+  requestedQuantity: integer("requested_quantity").notNull().default(0),
+  receivedQuantity: integer("received_quantity").notNull().default(0),
+  reorderSource: text("reorder_source").notNull().default("manual"),
   expectedDate: text("expected_date").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const maintenanceWorkOrders = sqliteTable("maintenance_work_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  reference: text("reference").notNull().unique(),
+  workType: text("work_type").notNull().default("corrective"),
+  status: text("status").notNull().default("reported"),
+  priority: text("priority").notNull().default("normal"),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  assignedTo: text("assigned_to").notNull().default(""),
+  dueDate: text("due_date").notNull().default(""),
+  reportedAt: text("reported_at").notNull(),
+  acknowledgedAt: text("acknowledged_at").notNull().default(""),
+  startedAt: text("started_at").notNull().default(""),
+  restoredAt: text("restored_at").notNull().default(""),
+  completedAt: text("completed_at").notNull().default(""),
+  failureMode: text("failure_mode").notNull().default(""),
+  rootCause: text("root_cause").notNull().default(""),
+  resolution: text("resolution").notNull().default(""),
+  downtimeMinutes: integer("downtime_minutes").notNull().default(0),
+  laborMinutes: integer("labor_minutes").notNull().default(0),
+  laborCostXof: integer("labor_cost_xof").notNull().default(0),
+  partsCostXof: integer("parts_cost_xof").notNull().default(0),
+  externalCostXof: integer("external_cost_xof").notNull().default(0),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("maintenance_work_orders_company_status_idx").on(table.companyId, table.status),
+  index("maintenance_work_orders_asset_idx").on(table.assetId),
+]);
+
+export const assetSpareParts = sqliteTable("asset_spare_parts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItems.id),
+  recommendedQuantity: integer("recommended_quantity").notNull().default(1),
+  criticality: text("criticality").notNull().default("medium"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("asset_spare_parts_pair_idx").on(table.assetId, table.inventoryItemId),
+]);
+
+export const maintenanceWorkOrderParts = sqliteTable("maintenance_work_order_parts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  workOrderId: integer("work_order_id").notNull().references(() => maintenanceWorkOrders.id),
+  inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItems.id),
+  quantityPlanned: integer("quantity_planned").notNull().default(0),
+  quantityUsed: integer("quantity_used").notNull().default(0),
+  unitCostXof: integer("unit_cost_xof").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("maintenance_work_order_parts_pair_idx").on(table.workOrderId, table.inventoryItemId),
+]);
+
+export const inventoryMovements = sqliteTable("inventory_movements", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItems.id),
+  workOrderId: integer("work_order_id").references(() => maintenanceWorkOrders.id),
+  purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id),
+  movementType: text("movement_type").notNull(),
+  quantity: integer("quantity").notNull(),
+  unitCostXof: integer("unit_cost_xof").notNull().default(0),
+  reference: text("reference").notNull().default(""),
+  note: text("note").notNull().default(""),
+  occurredAt: text("occurred_at").notNull(),
+  actor: text("actor").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("inventory_movements_company_item_idx").on(table.companyId, table.inventoryItemId),
+]);
+
+export const productionReadings = sqliteTable("production_readings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  periodStart: text("period_start").notNull(),
+  periodEnd: text("period_end").notNull(),
+  plannedMinutes: integer("planned_minutes").notNull().default(0),
+  downtimeMinutes: integer("downtime_minutes").notNull().default(0),
+  totalUnits: integer("total_units").notNull().default(0),
+  goodUnits: integer("good_units").notNull().default(0),
+  idealCycleSeconds: integer("ideal_cycle_seconds").notNull().default(0),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("production_readings_company_asset_idx").on(table.companyId, table.assetId),
+]);
+
+export const iotDevices = sqliteTable("iot_devices", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  deviceType: text("device_type").notNull().default("sensor"),
+  status: text("status").notNull().default("active"),
+  metric: text("metric").notNull(),
+  unit: text("unit").notNull().default(""),
+  thresholdMin: text("threshold_min").notNull().default(""),
+  thresholdMax: text("threshold_max").notNull().default(""),
+  secretHash: text("secret_hash").notNull(),
+  lastSeenAt: text("last_seen_at").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("iot_devices_company_asset_idx").on(table.companyId, table.assetId),
+]);
+
+export const iotReadings = sqliteTable("iot_readings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  deviceId: integer("device_id").notNull().references(() => iotDevices.id),
+  assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  metric: text("metric").notNull(),
+  value: text("value").notNull(),
+  unit: text("unit").notNull().default(""),
+  source: text("source").notNull().default("device"),
+  capturedAt: text("captured_at").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("iot_readings_device_captured_idx").on(table.deviceId, table.capturedAt),
+]);
 
 export const projectTasks = sqliteTable("project_tasks", {
   id: integer("id").primaryKey({ autoIncrement: true }),

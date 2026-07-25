@@ -213,6 +213,18 @@ async function mutationCompanyId(
     const [row] = await db.select({ clientId: serviceTickets.clientId }).from(serviceTickets).where(eq(serviceTickets.id, id)).limit(1);
     return row ? pickClient(row.clientId) : null;
   }
+  if (action.includes("Inventory")) {
+    const [row] = await db.select({ companyId: inventoryItems.companyId }).from(inventoryItems).where(eq(inventoryItems.id, id)).limit(1);
+    return row?.companyId ?? null;
+  }
+  if (action.includes("Supplier")) {
+    const [row] = await db.select({ companyId: suppliers.companyId }).from(suppliers).where(eq(suppliers.id, id)).limit(1);
+    return row?.companyId ?? null;
+  }
+  if (action.includes("PurchaseOrder")) {
+    const [row] = await db.select({ companyId: purchaseOrders.companyId, projectId: purchaseOrders.projectId }).from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+    return row?.companyId ?? (row?.projectId ? pickProject(row.projectId) : null);
+  }
   if (action.includes("WorkOrder")) {
     const [row] = await db.select({ projectId: workOrders.projectId }).from(workOrders).where(eq(workOrders.id, id)).limit(1);
     return row?.projectId ? pickProject(row.projectId) : null;
@@ -464,7 +476,9 @@ export async function GET(request: Request) {
       row.companyId === activeCompanyId || clientIds.has(row.clientId),
   );
   const scopedPurchases = purchaseRows.filter(
-    (row) => Boolean(row.projectId && projectIds.has(row.projectId)),
+    (row) =>
+      row.companyId === activeCompanyId ||
+      Boolean(row.projectId && projectIds.has(row.projectId)),
   );
   const supplierIds = new Set(
     scopedPurchases.map((row) => row.supplierId),
@@ -487,12 +501,14 @@ export async function GET(request: Request) {
     tasks: has("projects.read") ? taskRows.filter((row) => projectIds.has(row.projectId)) : [],
     interventions: has("interventions.read") ? scopedInterventions : [],
     assets: has("maintenance.read") ? scopedAssets : [],
-    inventory: [],
+    inventory: inventoryRows.filter((row) => row.companyId === activeCompanyId),
     tickets: has("crm.read") ? ticketRows.filter((row) => clientIds.has(row.clientId)) : [],
     hseEvents: has("hse.read") ? hseRows.filter((row) => Boolean(row.projectId && projectIds.has(row.projectId))) : [],
-    suppliers: scopedPurchases.length
-      ? supplierRows.filter((row) => supplierIds.has(row.id))
-      : [],
+    suppliers: supplierRows.filter(
+      (row) =>
+        row.companyId === activeCompanyId ||
+        (scopedPurchases.length > 0 && supplierIds.has(row.id)),
+    ),
     salesOrders: has("sales.read") ? saleRows.filter((row) => clientIds.has(row.clientId)) : [],
     purchaseOrders: scopedPurchases,
     employees: [],
@@ -555,6 +571,8 @@ export async function POST(request: Request) {
             ? action.includes("Report") ? "interventions.execute" : "interventions.write"
             : action.includes("Asset")
               ? "maintenance.write"
+              : action.includes("Inventory") || action.includes("Supplier") || action.includes("PurchaseOrder")
+                ? "maintenance.write"
               : action.includes("Quality") || action.includes("Hse")
                 ? "hse.write"
                 : action.includes("Journal") || action.includes("Expense") || action.includes("Payment")
@@ -922,6 +940,7 @@ export async function POST(request: Request) {
     const [row] = await db
       .insert(suppliers)
       .values({
+        companyId: Number(payload.companyId) || null,
         name,
         contactName: clean(payload.contactName, 140),
         email: clean(payload.email, 180),
@@ -936,9 +955,18 @@ export async function POST(request: Request) {
     const title = clean(payload.title, 220);
     if (!supplierId || !title)
       return error("Fournisseur et objet obligatoires");
+    const [supplier] = await db
+      .select({ companyId: suppliers.companyId })
+      .from(suppliers)
+      .where(eq(suppliers.id, supplierId))
+      .limit(1);
+    if (!supplier) return error("Fournisseur introuvable", 404);
+    if (requestedCompanyId && supplier.companyId !== requestedCompanyId)
+      return error("Ce fournisseur appartient à un autre tenant", 403);
     const [row] = await db
       .insert(purchaseOrders)
       .values({
+        companyId: requestedCompanyId,
         supplierId,
         projectId: Number(payload.projectId) || null,
         number: ref("ACH"),
@@ -1221,6 +1249,7 @@ export async function POST(request: Request) {
     const [row] = await db
       .insert(inventoryItems)
       .values({
+        companyId: Number(payload.companyId) || null,
         sku: clean(payload.sku, 80) || ref("EEG"),
         name,
         category: clean(payload.category, 100) || "Consommable",

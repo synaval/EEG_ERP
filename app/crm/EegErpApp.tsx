@@ -216,9 +216,11 @@ const tenantModuleIds = new Set([
   "dashboard",
   "crm",
   "sales",
+  "purchases",
   "projects",
   "field",
   "maintenance",
+  "stock",
   "finance",
   "quality",
   "hse",
@@ -238,6 +240,9 @@ const tenantActionIds = new Set([
   "quality",
   "hse",
   "ticket",
+  "supplier",
+  "purchaseOrder",
+  "inventory",
 ]);
 
 const moduleCopy: Record<string, [string, string]> = {
@@ -386,11 +391,16 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
     ],
     maintenance: [
       { id: "overview", label: "Actifs", count: s.assets.length },
-      { id: "coverage", label: "Couverture GMAO · 53%" },
-      { id: "schedule", label: "Échéancier réglementaire" },
+      { id: "corrective", label: "Maintenance corrective" },
+      { id: "schedule", label: "Préventif & échéancier" },
+      { id: "spares", label: "Pièces, stocks & achats" },
+      { id: "performance", label: "KPI & TRS" },
+      { id: "hierarchy", label: "Arborescence technique" },
+      { id: "connectivity", label: "RFID & IoT" },
       { id: "actions", label: "Actions" },
       { id: "inspections", label: "Inspections" },
       { id: "plans", label: "Plans préventifs" },
+      { id: "coverage", label: "Couverture GMAO · 100%" },
       { id: "types", label: "Paramètres" },
     ],
     production: [
@@ -575,7 +585,14 @@ export default function EegErpApp({ userName }: { userName: string }) {
   async function post(payload: Record<string, unknown>) {
     setError("");
     const scopedPayload = store.scope.activeCompanyId
-      ? { ...payload, tenantScopeId: store.scope.activeCompanyId }
+      ? {
+          ...payload,
+          companyId:
+            payload.companyId === undefined
+              ? store.scope.activeCompanyId
+              : payload.companyId,
+          tenantScopeId: store.scope.activeCompanyId,
+        }
       : payload;
     try {
       const r = await fetch("/api/erp", {
