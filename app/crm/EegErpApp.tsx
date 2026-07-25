@@ -18,6 +18,7 @@ import {
 } from "../../lib/offline";
 import CompanyAdminPanel from "./CompanyAdminPanel";
 import AssetManagement from "./AssetManagement";
+import StandardsCompliance from "./StandardsCompliance";
 
 type Client = {
   id: number;
@@ -447,6 +448,10 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       },
     ],
     quality: [
+      {
+        id: "standards",
+        label: "Couverture normative",
+      },
       {
         id: "overview",
         label: "Tous les contrôles",
@@ -2579,6 +2584,13 @@ function Quality({
   post: Post;
   view: string;
 }) {
+  if (view === "standards")
+    return (
+      <StandardsCompliance
+        query={query}
+        tenantMode={store.scope.mode === "tenant"}
+      />
+    );
   const rows =
     view === "open"
       ? store.qualityRecords.filter((row) => row.status !== "closed")
