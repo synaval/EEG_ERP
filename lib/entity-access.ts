@@ -8,6 +8,7 @@ import {
   hseEvents,
   interventions,
   maintenanceAssets,
+  maintenanceWorkOrders,
   managementProcesses,
   projects,
   serviceTickets,
@@ -43,6 +44,10 @@ export async function entityCompanyId(
   if (entityType === "asset") {
     const [row] = await db.select({ clientId: maintenanceAssets.clientId }).from(maintenanceAssets).where(eq(maintenanceAssets.id, entityId)).limit(1);
     return row ? entityCompanyId("client", row.clientId) : null;
+  }
+  if (entityType === "maintenance_work_order") {
+    const [row] = await db.select({ companyId: maintenanceWorkOrders.companyId }).from(maintenanceWorkOrders).where(eq(maintenanceWorkOrders.id, entityId)).limit(1);
+    return row?.companyId ?? null;
   }
   if (entityType === "ticket") {
     const [row] = await db.select({ clientId: serviceTickets.clientId }).from(serviceTickets).where(eq(serviceTickets.id, entityId)).limit(1);

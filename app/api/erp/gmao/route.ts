@@ -2,11 +2,13 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../../../../db";
 import {
   assetSpareParts,
+  attachments,
   auditEvents,
   inventoryItems,
   inventoryMovements,
   iotDevices,
   iotReadings,
+  interventions,
   maintenanceAssets,
   maintenanceWorkOrderParts,
   maintenanceWorkOrders,
@@ -218,7 +220,7 @@ export async function GET(request: Request) {
   const assetIds = assetRows.map((row) => row.id);
   const workOrderIds = workOrderRows.map((row) => row.id);
   const deviceIds = deviceRows.map((row) => row.id);
-  const [spareRows, workOrderPartRows, readingRows] = await Promise.all([
+  const [spareRows, workOrderPartRows, readingRows, ticketAttachmentRows] = await Promise.all([
     assetIds.length
       ? db
           .select()
@@ -239,6 +241,18 @@ export async function GET(request: Request) {
           .orderBy(desc(iotReadings.id))
           .limit(300)
       : Promise.resolve([]),
+    workOrderIds.length
+      ? db
+          .select()
+          .from(attachments)
+          .where(
+            and(
+              eq(attachments.entityType, "maintenance_work_order"),
+              inArray(attachments.entityId, workOrderIds),
+            ),
+          )
+          .orderBy(desc(attachments.id))
+      : Promise.resolve([]),
   ]);
   return Response.json({
     scope: { mode: scope.mode, activeCompanyId: companyId },
@@ -257,6 +271,10 @@ export async function GET(request: Request) {
       return device;
     }),
     readings: readingRows,
+    ticketAttachments: ticketAttachmentRows.map((row) => ({
+      ...row,
+      url: `/api/erp/files/${row.id}`,
+    })),
     kpis: maintenanceKpis(workOrderRows, productionRows),
   });
 }
@@ -509,6 +527,37 @@ export async function POST(request: Request) {
             : integer(payload.externalCostXof),
       })
       .where(eq(maintenanceWorkOrders.id, current.id));
+    if (current.interventionId) {
+      const interventionStatus =
+        status === "completed"
+          ? "completed"
+          : status === "cancelled"
+            ? "cancelled"
+            : ["in_progress", "waiting_parts"].includes(status)
+              ? "on_site"
+              : clean(payload.assignedTo, 160) || current.assignedTo
+                ? "assigned"
+                : "planned";
+      await db
+        .update(interventions)
+        .set({
+          status: interventionStatus,
+          priority: oneOf(
+            payload.priority,
+            ["low", "normal", "high", "critical"],
+            current.priority,
+          ),
+          technician:
+            payload.assignedTo === undefined
+              ? current.assignedTo
+              : clean(payload.assignedTo, 160),
+          report:
+            status === "completed"
+              ? clean(payload.resolution, 2000) || current.resolution
+              : undefined,
+        })
+        .where(eq(interventions.id, current.interventionId));
+    }
     if (status === "completed")
       await db
         .update(maintenanceAssets)

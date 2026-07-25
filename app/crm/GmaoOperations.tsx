@@ -22,6 +22,7 @@ type GmaoData = {
   productionReadings: Row[];
   devices: Row[];
   readings: Row[];
+  ticketAttachments: Row[];
   kpis: {
     mtbfMinutes: number;
     mttrMinutes: number;
@@ -49,6 +50,7 @@ const emptyData: GmaoData = {
   productionReadings: [],
   devices: [],
   readings: [],
+  ticketAttachments: [],
   kpis: {
     mtbfMinutes: 0,
     mttrMinutes: 0,
@@ -337,6 +339,12 @@ function Corrective({
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = byId(data.workOrders, selectedId);
+  const selectedAsset = selected ? byId(data.assets, selected.assetId) : null;
+  const selectedPhoto = selected
+    ? (data.ticketAttachments || []).find(
+        (attachment) => Number(attachment.entityId) === selected.id,
+      )
+    : null;
   const open = data.workOrders.filter(
     (row) => !["completed", "cancelled"].includes(String(row.status)),
   );
@@ -372,6 +380,22 @@ function Corrective({
               await post({ action: "updateWorkOrder", workOrderId: selected.id, ...values });
             }}
           >
+            {selected.source === "public_qr" && (
+              <section className="gmao-qr-ticket">
+                <div>
+                  <span>QR ATELIER</span>
+                  <b>Signalé par {String(selected.reporterName || "un utilisateur terrain")}</b>
+                  <small>{String(selected.reporterContact || "Contact non renseigné")} · Intervention #{String(selected.interventionId || "—")}</small>
+                </div>
+                {selectedPhoto && <a href={String(selectedPhoto.url)} target="_blank">Voir la photo ↗</a>}
+                {selected.trackingToken && selectedAsset?.qrToken && (
+                  <a href={`/equipment/${selectedAsset.qrToken}?ticket=${selected.trackingToken}`} target="_blank">Ouvrir le suivi public ↗</a>
+                )}
+                {Number(selected.feedbackRating) > 0 && (
+                  <p><b>{"★".repeat(Number(selected.feedbackRating))}{"☆".repeat(5 - Number(selected.feedbackRating))}</b>{selected.feedbackComment ? ` · ${String(selected.feedbackComment)}` : ""}</p>
+                )}
+              </section>
+            )}
             <label>Statut<select name="status" defaultValue={String(selected.status)}><option value="reported">Déclarée</option><option value="acknowledged">Prise en compte</option><option value="planned">Planifiée</option><option value="in_progress">En cours</option><option value="waiting_parts">Attente pièces</option><option value="completed">Terminée</option><option value="cancelled">Annulée</option></select></label>
             <label>Responsable<input name="assignedTo" defaultValue={String(selected.assignedTo || "")} /></label>
             <label>Mode de défaillance<input name="failureMode" defaultValue={String(selected.failureMode || "")} /></label>
@@ -389,12 +413,13 @@ function Corrective({
         <header><small>CYCLE CORRECTIF</small><h3>Ordres de maintenance</h3></header>
         <div className="gmao-table-wrap">
           <table className="gmao-table">
-            <thead><tr><th>Référence</th><th>Équipement</th><th>Objet</th><th>Priorité</th><th>Statut</th><th>Arrêt</th><th>Coût</th><th></th></tr></thead>
+            <thead><tr><th>Référence</th><th>Équipement</th><th>Objet</th><th>Origine</th><th>Priorité</th><th>Statut</th><th>Arrêt</th><th>Coût</th><th></th></tr></thead>
             <tbody>{data.workOrders.map((row) => (
               <tr key={row.id}>
                 <td><b>{String(row.reference)}</b><small>{date(row.reportedAt)}</small></td>
                 <td>{String(byId(data.assets, row.assetId)?.name || "—")}</td>
                 <td>{String(row.title)}</td>
+                <td>{row.source === "public_qr" ? <span className="gmao-source-qr">QR atelier</span> : "Interne"}</td>
                 <td><Status value={row.priority} /></td>
                 <td><Status value={row.status} /></td>
                 <td>{duration(row.downtimeMinutes)}</td>

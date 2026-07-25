@@ -1,4 +1,4 @@
-const VERSION = "eeg-erp-v10";
+const VERSION = "eeg-erp-v11";
 const SHELL = ["/assets/exploit-logo-transparent.png", "/manifest.webmanifest", "/favicon.svg"];
 
 self.addEventListener("install", event => {
@@ -15,7 +15,9 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(fetch(request).then(response => {
-      if (response.ok && (url.pathname === "/api/erp" || url.pathname === "/api/erp/assets")) caches.open(VERSION).then(cache => cache.put(request, response.clone()));
+      const publicEquipmentSummary = /^\/api\/public\/equipment\/[^/]+$/.test(url.pathname);
+      const publicEquipmentQr = /^\/api\/public\/equipment\/[^/]+\/qr$/.test(url.pathname);
+      if (response.ok && (url.pathname === "/api/erp" || url.pathname === "/api/erp/assets" || publicEquipmentSummary || publicEquipmentQr)) caches.open(VERSION).then(cache => cache.put(request, response.clone()));
       return response;
     }).catch(async () => (await caches.match(request)) || new Response(JSON.stringify({ error: "Hors ligne" }), { status: 503, headers: { "Content-Type": "application/json" } })));
     return;

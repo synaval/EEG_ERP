@@ -4,6 +4,7 @@ import {
   auditEvents,
   clientSites,
   companies,
+  companyAgentCodes,
   companyDepartments,
   companyInvitations,
   companyMemberships,
@@ -16,6 +17,10 @@ import {
   COMPANY_PERMISSIONS,
   DEFAULT_COMPANY_ROLES,
 } from "../../../../lib/company-permissions";
+import {
+  hashAgentCode,
+  normalizeAgentCode,
+} from "../../../../lib/agent-codes";
 import {
   canAccessCompany,
   getErpSession,
@@ -112,7 +117,7 @@ export async function GET(request: Request) {
     "company.users.read",
   );
   const canReadAudit = canAccessCompany(session, companyId, "admin.audit.read");
-  const [sites, departments, processes, links, roles, permissions, memberships, invitations, auditRows] =
+  const [sites, departments, processes, links, roles, permissions, memberships, invitations, agentCodes, auditRows] =
     await Promise.all([
       db.select().from(clientSites).where(eq(clientSites.companyId, companyId)).orderBy(clientSites.name),
       db.select().from(companyDepartments).where(eq(companyDepartments.companyId, companyId)).orderBy(companyDepartments.name),
@@ -122,6 +127,17 @@ export async function GET(request: Request) {
       canReadUsers ? db.select().from(rolePermissions) : Promise.resolve([]),
       canReadUsers ? db.select().from(companyMemberships).where(eq(companyMemberships.companyId, companyId)).orderBy(companyMemberships.email) : Promise.resolve([]),
       canReadUsers ? db.select().from(companyInvitations).where(eq(companyInvitations.companyId, companyId)).orderBy(desc(companyInvitations.id)).limit(50) : Promise.resolve([]),
+      canReadUsers ? db.select({
+        id: companyAgentCodes.id,
+        companyId: companyAgentCodes.companyId,
+        label: companyAgentCodes.label,
+        agentRole: companyAgentCodes.agentRole,
+        active: companyAgentCodes.active,
+        expiresAt: companyAgentCodes.expiresAt,
+        lastUsedAt: companyAgentCodes.lastUsedAt,
+        createdBy: companyAgentCodes.createdBy,
+        createdAt: companyAgentCodes.createdAt,
+      }).from(companyAgentCodes).where(eq(companyAgentCodes.companyId, companyId)).orderBy(desc(companyAgentCodes.id)) : Promise.resolve([]),
       canReadAudit ? db.select().from(auditEvents).where(and(eq(auditEvents.entityType, "company"), eq(auditEvents.entityId, companyId))).orderBy(desc(auditEvents.id)).limit(100) : Promise.resolve([]),
     ]);
   const roleIds = new Set(roles.map((role) => role.id));
@@ -139,6 +155,7 @@ export async function GET(request: Request) {
     })),
     memberships,
     invitations,
+    agentCodes,
     auditEvents: auditRows,
     permissionCatalog: COMPANY_PERMISSIONS.map(([key, label, group]) => ({ key, label, group })),
     access: {
@@ -383,6 +400,37 @@ export async function POST(request: Request) {
     const status = ["active", "suspended", "revoked"].includes(clean(payload.status, 20)) ? clean(payload.status, 20) : membership.status;
     await db.update(companyMemberships).set({ roleId, status, siteId: Number(payload.siteId) || null, departmentId: Number(payload.departmentId) || null }).where(eq(companyMemberships.id, id));
     await audit(companyId, "membership_updated", session, { email: membership.email, roleId, status });
+    return Response.json({ ok: true });
+  }
+
+  if (action === "createAgentCode") {
+    const label = clean(payload.label, 160);
+    const agentRole = ["technician", "workshop_manager", "maintenance_manager", "auditor"].includes(clean(payload.agentRole, 40))
+      ? clean(payload.agentRole, 40)
+      : "technician";
+    const agentCode = normalizeAgentCode(payload.agentCode);
+    const expiresAt = clean(payload.expiresAt, 40);
+    if (!label || !/^[A-Z0-9-]{6,32}$/.test(agentCode))
+      return error("Nom obligatoire et code de 6 à 32 caractères (lettres, chiffres ou tiret)");
+    const [row] = await db.insert(companyAgentCodes).values({
+      companyId,
+      label,
+      agentRole,
+      secretHash: await hashAgentCode(agentCode),
+      expiresAt,
+      createdBy: session.user.email.toLowerCase(),
+    }).returning({ id: companyAgentCodes.id });
+    await audit(companyId, "agent_code_created", session, { id: row.id, label, agentRole, expiresAt });
+    return Response.json({ ok: true });
+  }
+
+  if (action === "setAgentCodeStatus") {
+    const id = Number(payload.id);
+    const [code] = await db.select().from(companyAgentCodes).where(and(eq(companyAgentCodes.id, id), eq(companyAgentCodes.companyId, companyId))).limit(1);
+    if (!code) return error("Code agent introuvable", 404);
+    const active = payload.active === true || String(payload.active) === "true";
+    await db.update(companyAgentCodes).set({ active }).where(eq(companyAgentCodes.id, id));
+    await audit(companyId, active ? "agent_code_activated" : "agent_code_suspended", session, { id, label: code.label });
     return Response.json({ ok: true });
   }
 

@@ -174,6 +174,21 @@ export const companyInvitations = sqliteTable("company_invitations", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const companyAgentCodes = sqliteTable("company_agent_codes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  label: text("label").notNull(),
+  agentRole: text("agent_role").notNull().default("technician"),
+  secretHash: text("secret_hash").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  expiresAt: text("expires_at").notNull().default(""),
+  lastUsedAt: text("last_used_at").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("company_agent_codes_company_active_idx").on(table.companyId, table.active),
+]);
+
 export const deals = sqliteTable("deals", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   clientId: integer("client_id").notNull().references(() => clients.id),
@@ -570,6 +585,7 @@ export const maintenanceWorkOrders = sqliteTable("maintenance_work_orders", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   companyId: integer("company_id").notNull().references(() => companies.id),
   assetId: integer("asset_id").notNull().references(() => maintenanceAssets.id),
+  interventionId: integer("intervention_id").references(() => interventions.id),
   reference: text("reference").notNull().unique(),
   workType: text("work_type").notNull().default("corrective"),
   status: text("status").notNull().default("reported"),
@@ -577,6 +593,10 @@ export const maintenanceWorkOrders = sqliteTable("maintenance_work_orders", {
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
   assignedTo: text("assigned_to").notNull().default(""),
+  source: text("source").notNull().default("internal"),
+  reporterName: text("reporter_name").notNull().default(""),
+  reporterContact: text("reporter_contact").notNull().default(""),
+  trackingToken: text("tracking_token").unique(),
   dueDate: text("due_date").notNull().default(""),
   reportedAt: text("reported_at").notNull(),
   acknowledgedAt: text("acknowledged_at").notNull().default(""),
@@ -591,11 +611,15 @@ export const maintenanceWorkOrders = sqliteTable("maintenance_work_orders", {
   laborCostXof: integer("labor_cost_xof").notNull().default(0),
   partsCostXof: integer("parts_cost_xof").notNull().default(0),
   externalCostXof: integer("external_cost_xof").notNull().default(0),
+  feedbackRating: integer("feedback_rating").notNull().default(0),
+  feedbackComment: text("feedback_comment").notNull().default(""),
+  feedbackAt: text("feedback_at").notNull().default(""),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (table) => [
   index("maintenance_work_orders_company_status_idx").on(table.companyId, table.status),
   index("maintenance_work_orders_asset_idx").on(table.assetId),
+  index("maintenance_work_orders_intervention_idx").on(table.interventionId),
 ]);
 
 export const assetSpareParts = sqliteTable("asset_spare_parts", {

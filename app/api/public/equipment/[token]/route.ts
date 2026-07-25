@@ -45,6 +45,7 @@ export async function GET(
   else publicStatus = "valid";
   return Response.json({
     equipment: {
+      uniqueCode: asset.uniqueCode,
       name: asset.name,
       assetType: asset.assetType,
       manufacturer: asset.manufacturer,
@@ -54,9 +55,7 @@ export async function GET(
       publicStatus,
       lastControlAt: run?.completedAt || "",
       nextControlAt,
-      verdict: run?.verdict || "pending",
       controlName: template?.name || (nextControlAt ? "Contrôle réglementaire programmé" : "Aucun contrôle validé"),
-      inspectorName: run?.inspectorName || "",
       reportHash: run?.reportHash || "",
       hasReport: Boolean(run),
     },

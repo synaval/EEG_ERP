@@ -2100,7 +2100,7 @@ function Interventions({
             render={(r) => (
               <>
                 <b>{r.title}</b>
-                <small>{r.site}</small>
+                <small>{r.scheduleOrigin === "qr_report" ? `Signalement QR · ${r.site || "atelier"}` : r.site}</small>
               </>
             )}
           />

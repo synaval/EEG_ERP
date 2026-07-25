@@ -22,6 +22,7 @@ import {
   ledgerAccounts,
   leaveRequests,
   maintenanceAssets,
+  maintenanceWorkOrders,
   notifications,
   payments,
   projectTasks,
@@ -1098,16 +1099,37 @@ export async function POST(request: Request) {
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateInterventionStatus") {
+    const id = Number(payload.id);
+    const status = allowed(
+      payload.status,
+      ["planned", "assigned", "on_site", "completed", "cancelled"],
+      "planned",
+    );
     await db
       .update(interventions)
+      .set({ status })
+      .where(eq(interventions.id, id));
+    const maintenanceStatus =
+      status === "completed"
+        ? "completed"
+        : status === "cancelled"
+          ? "cancelled"
+          : status === "on_site"
+            ? "in_progress"
+            : status === "assigned"
+              ? "acknowledged"
+              : "planned";
+    const timestamp = new Date().toISOString();
+    await db
+      .update(maintenanceWorkOrders)
       .set({
-        status: allowed(
-          payload.status,
-          ["planned", "assigned", "on_site", "completed", "cancelled"],
-          "planned",
-        ),
+        status: maintenanceStatus,
+        acknowledgedAt: status === "assigned" ? timestamp : undefined,
+        startedAt: status === "on_site" ? timestamp : undefined,
+        restoredAt: status === "completed" ? timestamp : undefined,
+        completedAt: status === "completed" ? timestamp : undefined,
       })
-      .where(eq(interventions.id, Number(payload.id)));
+      .where(eq(maintenanceWorkOrders.interventionId, id));
     return Response.json({ ok: true });
   }
   if (action === "scheduleIntervention") {
@@ -1130,6 +1152,14 @@ export async function POST(request: Request) {
         status: current.status === "completed" ? "completed" : "assigned",
       })
       .where(eq(interventions.id, id));
+    await db
+      .update(maintenanceWorkOrders)
+      .set({
+        status: "planned",
+        assignedTo: technician,
+        dueDate: scheduledAt.slice(0, 10),
+      })
+      .where(eq(maintenanceWorkOrders.interventionId, id));
     await db
       .insert(auditEvents)
       .values({
@@ -1163,6 +1193,16 @@ export async function POST(request: Request) {
       .update(interventions)
       .set({ report, status: "completed" })
       .where(eq(interventions.id, id));
+    const completedAt = new Date().toISOString();
+    await db
+      .update(maintenanceWorkOrders)
+      .set({
+        status: "completed",
+        resolution: report,
+        restoredAt: completedAt,
+        completedAt,
+      })
+      .where(eq(maintenanceWorkOrders.interventionId, id));
     await db
       .insert(auditEvents)
       .values({
