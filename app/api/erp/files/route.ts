@@ -5,7 +5,7 @@ import { getBucket, safeObjectName } from "../../../../lib/storage";
 import { canAccessEntity } from "../../../../lib/entity-access";
 import { getErpSession } from "../../../crm/auth";
 
-const entityTypes = new Set(["company", "client", "document", "project", "intervention", "asset", "ticket", "hse", "department", "process", "maintenance_work_order"]);
+const entityTypes = new Set(["company", "client", "document", "project", "intervention", "asset", "ticket", "hse", "department", "process", "maintenance_work_order", "procurement_evidence"]);
 const allowedTypes = new Set([
   "application/pdf", "image/jpeg", "image/png", "image/webp",
   "text/plain", "text/csv", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

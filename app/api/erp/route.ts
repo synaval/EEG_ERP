@@ -27,6 +27,7 @@ import {
   payments,
   projectTasks,
   projects,
+  procurementConsultations,
   purchaseOrders,
   qualityRecords,
   quoteRequests,
@@ -947,6 +948,13 @@ export async function POST(request: Request) {
         email: clean(payload.email, 180),
         phone: clean(payload.phone, 50),
         taxId: clean(payload.taxId, 80),
+        supplierType: allowed(
+          payload.supplierType,
+          ["supplier", "service_provider", "both"],
+          "supplier",
+        ),
+        category: clean(payload.category, 140),
+        scope: clean(payload.scope, 800),
       })
       .returning();
     return Response.json({ row }, { status: 201 });
@@ -964,14 +972,34 @@ export async function POST(request: Request) {
     if (!supplier) return error("Fournisseur introuvable", 404);
     if (requestedCompanyId && supplier.companyId !== requestedCompanyId)
       return error("Ce fournisseur appartient à un autre tenant", 403);
+    const procurementConsultationId =
+      Number(payload.procurementConsultationId) || null;
+    if (procurementConsultationId) {
+      const [consultation] = await db
+        .select({ companyId: procurementConsultations.companyId })
+        .from(procurementConsultations)
+        .where(eq(procurementConsultations.id, procurementConsultationId))
+        .limit(1);
+      if (!consultation || consultation.companyId !== requestedCompanyId) {
+        return error("Cette consultation appartient à un autre tenant", 403);
+      }
+    }
     const [row] = await db
       .insert(purchaseOrders)
       .values({
         companyId: requestedCompanyId,
         supplierId,
         projectId: Number(payload.projectId) || null,
+        procurementConsultationId,
         number: ref("ACH"),
         title,
+        orderType: allowed(
+          payload.orderType,
+          ["product", "service", "mixed"],
+          "product",
+        ),
+        specifications: clean(payload.specifications, 3000),
+        acceptanceCriteria: clean(payload.acceptanceCriteria, 2000),
         totalXof: integer(payload.totalXof),
         expectedDate: clean(payload.expectedDate, 20),
       })

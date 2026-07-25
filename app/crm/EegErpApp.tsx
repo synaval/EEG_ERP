@@ -19,6 +19,7 @@ import {
 import CompanyAdminPanel from "./CompanyAdminPanel";
 import AssetManagement from "./AssetManagement";
 import StandardsCompliance from "./StandardsCompliance";
+import ProcurementCompliance from "./ProcurementCompliance";
 
 type Client = {
   id: number;
@@ -358,9 +359,18 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       { id: "payments", label: "Paiements", count: s.payments.length },
     ],
     purchases: [
-      { id: "overview", label: "Vue générale" },
+      { id: "overview", label: "Couverture §8.4" },
+      { id: "consultations", label: "DRP & AO" },
+      { id: "evaluations", label: "Évaluations" },
+      {
+        id: "suppliers",
+        label: "Prestataires",
+        count: s.suppliers.length,
+      },
+      { id: "risks", label: "Risques" },
+      { id: "controls", label: "Contrôles" },
+      { id: "evidence", label: "Preuves" },
       { id: "orders", label: "Commandes", count: s.purchaseOrders.length },
-      { id: "suppliers", label: "Fournisseurs", count: s.suppliers.length },
     ],
     projects: [
       { id: "overview", label: "Vue générale" },
@@ -928,7 +938,12 @@ function ModuleView({
   if (module === "sales")
     return <Sales store={store} query={query} post={post} view={view} />;
   if (module === "purchases")
-    return <Purchases store={store} query={query} post={post} view={view} />;
+    return (
+      <ProcurementCompliance
+        view={view}
+        tenantCompanyId={store.scope.activeCompanyId}
+      />
+    );
   if (module === "projects")
     return <Projects store={store} query={query} post={post} view={view} />;
   if (module === "field")
@@ -1820,102 +1835,6 @@ function Sales({
               render={(r) => <strong>{money(r.amountXof)}</strong>}
             />
             <Col title="Moyen" field="provider" />
-            <Col title="Statut" render={(r) => <Badge value={r.status} />} />
-          </DataTable>
-        </Panel>
-      )}
-    </Stack>
-  );
-}
-
-function Purchases({
-  store,
-  query,
-  post,
-  view,
-}: {
-  store: Store;
-  query: string;
-  post: Post;
-  view: string;
-}) {
-  return (
-    <Stack>
-      {["overview", "orders"].includes(view) && (
-        <Panel
-          title="Commandes fournisseurs"
-          note={`${money(store.purchaseOrders.reduce((s, r) => s + Number(r.totalXof || 0), 0))} engagés`}
-        >
-          <DataTable
-            query={query}
-            rows={store.purchaseOrders}
-            empty="Aucune commande fournisseur"
-          >
-            <Col
-              title="Commande"
-              render={(r) => (
-                <>
-                  <b>{r.number}</b>
-                  <small>{r.title}</small>
-                </>
-              )}
-            />
-            <Col
-              title="Fournisseur"
-              render={(r) => byId(store.suppliers, r.supplierId)?.name}
-            />
-            <Col
-              title="Projet"
-              render={(r) =>
-                byId(store.projects, r.projectId)?.name || "Hors projet"
-              }
-            />
-            <Col
-              title="Montant"
-              render={(r) => <strong>{money(r.totalXof)}</strong>}
-            />
-            <Col title="Réception" field="expectedDate" />
-            <Col
-              title="Workflow"
-              render={(r) => (
-                <Status
-                  value={r.status}
-                  options={workflow.purchases}
-                  change={(status) =>
-                    post({
-                      action: "updatePurchaseOrderStatus",
-                      id: r.id,
-                      status,
-                    })
-                  }
-                />
-              )}
-            />
-          </DataTable>
-        </Panel>
-      )}
-      {["overview", "suppliers"].includes(view) && (
-        <Panel
-          title="Fournisseurs"
-          note={`${store.suppliers.length} partenaires actifs`}
-        >
-          <DataTable
-            query={query}
-            rows={store.suppliers}
-            empty="Aucun fournisseur"
-          >
-            <Col
-              title="Fournisseur"
-              render={(r) => (
-                <>
-                  <b>{r.name}</b>
-                  <small>{r.contactName}</small>
-                </>
-              )}
-            />
-            <Col title="Téléphone" field="phone" />
-            <Col title="E-mail" field="email" />
-            <Col title="NINEA / identifiant" field="taxId" />
             <Col title="Statut" render={(r) => <Badge value={r.status} />} />
           </DataTable>
         </Panel>
@@ -4451,11 +4370,28 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       ],
     },
     supplier: {
-      title: "Nouveau fournisseur",
+      title: "Nouveau fournisseur ou prestataire",
       action: "createSupplier",
-      submit: "Fournisseur",
+      submit: "Partenaire externe",
       fields: [
+        select(
+          "supplierType",
+          "Type de partenaire",
+          [
+            ["supplier", "Fournisseur"],
+            ["service_provider", "Prestataire de services"],
+            ["both", "Fournisseur et prestataire"],
+          ],
+          true,
+        ),
         f("name", "Raison sociale", "text", true),
+        f("category", "Catégorie d’achat"),
+        f(
+          "scope",
+          "Périmètre de fourniture ou prestation",
+          "textarea",
+          true,
+        ),
         f("contactName", "Contact"),
         f("phone", "Téléphone"),
         f("email", "E-mail", "email"),
@@ -4469,7 +4405,29 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       fields: [
         select("supplierId", "Fournisseur", suppliers, true),
         select("projectId", "Projet", projects),
+        select(
+          "orderType",
+          "Nature",
+          [
+            ["product", "Produit"],
+            ["service", "Prestation de services"],
+            ["mixed", "Produit et service"],
+          ],
+          true,
+        ),
         f("title", "Objet", "text", true),
+        f(
+          "specifications",
+          "Exigences spécifiées",
+          "textarea",
+          true,
+        ),
+        f(
+          "acceptanceCriteria",
+          "Critères de réception / acceptation",
+          "textarea",
+          true,
+        ),
         f("totalXof", "Montant (FCFA)", "number", true),
         f("expectedDate", "Réception attendue", "date"),
       ],

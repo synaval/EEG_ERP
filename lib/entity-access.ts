@@ -10,6 +10,7 @@ import {
   maintenanceAssets,
   maintenanceWorkOrders,
   managementProcesses,
+  procurementEvidenceRecords,
   projects,
   serviceTickets,
 } from "../db/schema";
@@ -63,6 +64,14 @@ export async function entityCompanyId(
   }
   if (entityType === "process") {
     const [row] = await db.select({ companyId: managementProcesses.companyId }).from(managementProcesses).where(eq(managementProcesses.id, entityId)).limit(1);
+    return row?.companyId ?? null;
+  }
+  if (entityType === "procurement_evidence") {
+    const [row] = await db
+      .select({ companyId: procurementEvidenceRecords.companyId })
+      .from(procurementEvidenceRecords)
+      .where(eq(procurementEvidenceRecords.id, entityId))
+      .limit(1);
     return row?.companyId ?? null;
   }
   return null;

@@ -548,6 +548,15 @@ export const suppliers = sqliteTable("suppliers", {
   email: text("email").notNull().default(""),
   phone: text("phone").notNull().default(""),
   taxId: text("tax_id").notNull().default(""),
+  supplierType: text("supplier_type").notNull().default("supplier"),
+  category: text("category").notNull().default(""),
+  scope: text("scope").notNull().default(""),
+  qualificationStatus: text("qualification_status").notNull().default("pending"),
+  riskLevel: text("risk_level").notNull().default("not_assessed"),
+  averageScore: integer("average_score").notNull().default(0),
+  lastEvaluationAt: text("last_evaluation_at").notNull().default(""),
+  nextEvaluationAt: text("next_evaluation_at").notNull().default(""),
+  requirementsAcknowledgedAt: text("requirements_acknowledged_at").notNull().default(""),
   status: text("status").notNull().default("active"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -570,8 +579,13 @@ export const purchaseOrders = sqliteTable("purchase_orders", {
   supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
   projectId: integer("project_id").references(() => projects.id),
   inventoryItemId: integer("inventory_item_id").references(() => inventoryItems.id),
+  procurementConsultationId: integer("procurement_consultation_id"),
   number: text("number").notNull().unique(),
   title: text("title").notNull(),
+  orderType: text("order_type").notNull().default("product"),
+  specifications: text("specifications").notNull().default(""),
+  acceptanceCriteria: text("acceptance_criteria").notNull().default(""),
+  requirementsCommunicatedAt: text("requirements_communicated_at").notNull().default(""),
   status: text("status").notNull().default("draft"),
   totalXof: integer("total_xof").notNull().default(0),
   requestedQuantity: integer("requested_quantity").notNull().default(0),
@@ -580,6 +594,204 @@ export const purchaseOrders = sqliteTable("purchase_orders", {
   expectedDate: text("expected_date").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const procurementPolicies = sqliteTable("procurement_policies", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  highValueThresholdXof: integer("high_value_threshold_xof").notNull().default(0),
+  defaultTechnicalWeight: integer("default_technical_weight").notNull().default(70),
+  defaultFinancialWeight: integer("default_financial_weight").notNull().default(30),
+  lowEvaluatorCount: integer("low_evaluator_count").notNull().default(2),
+  highEvaluatorCount: integer("high_evaluator_count").notNull().default(3),
+  reviewPeriodMonths: integer("review_period_months").notNull().default(12),
+  createdBy: text("created_by").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("procurement_policies_company_idx").on(table.companyId),
+]);
+
+export const procurementConsultations = sqliteTable("procurement_consultations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  reference: text("reference").notNull().unique(),
+  method: text("method").notNull().default("DRP"),
+  title: text("title").notNull(),
+  scope: text("scope").notNull(),
+  specifications: text("specifications").notNull(),
+  estimatedAmountXof: integer("estimated_amount_xof").notNull().default(0),
+  technicalWeight: integer("technical_weight").notNull().default(70),
+  financialWeight: integer("financial_weight").notNull().default(30),
+  requiredEvaluatorCount: integer("required_evaluator_count").notNull().default(2),
+  status: text("status").notNull().default("draft"),
+  submissionDeadline: text("submission_deadline").notNull().default(""),
+  awardedBidId: integer("awarded_bid_id"),
+  awardDecision: text("award_decision").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("procurement_consultations_company_status_idx").on(table.companyId, table.status),
+]);
+
+export const procurementCriteria = sqliteTable("procurement_criteria", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  consultationId: integer("consultation_id").notNull().references(() => procurementConsultations.id),
+  axis: text("axis").notNull(),
+  label: text("label").notNull(),
+  description: text("description").notNull().default(""),
+  weight: integer("weight").notNull().default(0),
+  required: integer("required", { mode: "boolean" }).notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("procurement_criteria_consultation_idx").on(table.consultationId, table.axis),
+]);
+
+export const procurementBids = sqliteTable("procurement_bids", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  consultationId: integer("consultation_id").notNull().references(() => procurementConsultations.id),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  offerReference: text("offer_reference").notNull().default(""),
+  amountXof: integer("amount_xof").notNull().default(0),
+  status: text("status").notNull().default("submitted"),
+  submittedAt: text("submitted_at").notNull(),
+  technicalAverage: integer("technical_average").notNull().default(0),
+  financialAverage: integer("financial_average").notNull().default(0),
+  weightedScore: integer("weighted_score").notNull().default(0),
+  evaluationCount: integer("evaluation_count").notNull().default(0),
+  decisionNote: text("decision_note").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("procurement_bids_consultation_supplier_idx").on(table.consultationId, table.supplierId),
+  index("procurement_bids_company_idx").on(table.companyId),
+]);
+
+export const procurementEvaluations = sqliteTable("procurement_evaluations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  consultationId: integer("consultation_id").notNull().references(() => procurementConsultations.id),
+  bidId: integer("bid_id").notNull().references(() => procurementBids.id),
+  evaluatorEmail: text("evaluator_email").notNull(),
+  evaluatorName: text("evaluator_name").notNull(),
+  technicalScore: integer("technical_score").notNull().default(0),
+  financialScore: integer("financial_score").notNull().default(0),
+  weightedScore: integer("weighted_score").notNull().default(0),
+  recommendation: text("recommendation").notNull().default("qualified"),
+  comment: text("comment").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  uniqueIndex("procurement_evaluations_bid_evaluator_idx").on(table.bidId, table.evaluatorEmail),
+  index("procurement_evaluations_company_idx").on(table.companyId),
+]);
+
+export const procurementEvaluationScores = sqliteTable("procurement_evaluation_scores", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  evaluationId: integer("evaluation_id").notNull().references(() => procurementEvaluations.id),
+  criterionId: integer("criterion_id").notNull().references(() => procurementCriteria.id),
+  score: integer("score").notNull().default(0),
+  comment: text("comment").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("procurement_evaluation_scores_pair_idx").on(table.evaluationId, table.criterionId),
+]);
+
+export const supplierRiskAssessments = sqliteTable("supplier_risk_assessments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  scope: text("scope").notNull(),
+  riskCategory: text("risk_category").notNull(),
+  likelihood: integer("likelihood").notNull().default(1),
+  impact: integer("impact").notNull().default(1),
+  riskScore: integer("risk_score").notNull().default(1),
+  controls: text("controls").notNull().default(""),
+  residualLikelihood: integer("residual_likelihood").notNull().default(1),
+  residualImpact: integer("residual_impact").notNull().default(1),
+  residualScore: integer("residual_score").notNull().default(1),
+  owner: text("owner").notNull().default(""),
+  reviewDate: text("review_date").notNull().default(""),
+  status: text("status").notNull().default("open"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("supplier_risks_company_supplier_idx").on(table.companyId, table.supplierId),
+]);
+
+export const supplierPerformanceReviews = sqliteTable("supplier_performance_reviews", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  period: text("period").notNull(),
+  qualityScore: integer("quality_score").notNull().default(0),
+  deliveryScore: integer("delivery_score").notNull().default(0),
+  serviceScore: integer("service_score").notNull().default(0),
+  complianceScore: integer("compliance_score").notNull().default(0),
+  hseScore: integer("hse_score").notNull().default(0),
+  overallScore: integer("overall_score").notNull().default(0),
+  decision: text("decision").notNull(),
+  observations: text("observations").notNull().default(""),
+  improvementPlan: text("improvement_plan").notNull().default(""),
+  nextReviewAt: text("next_review_at").notNull().default(""),
+  evaluatedBy: text("evaluated_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("supplier_reviews_company_supplier_idx").on(table.companyId, table.supplierId),
+]);
+
+export const supplierConformityChecks = sqliteTable("supplier_conformity_checks", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id),
+  checkType: text("check_type").notNull().default("delivery"),
+  criteria: text("criteria").notNull(),
+  conformityStatus: text("conformity_status").notNull(),
+  observations: text("observations").notNull().default(""),
+  nonconformityAction: text("nonconformity_action").notNull().default(""),
+  inspector: text("inspector").notNull(),
+  checkDate: text("check_date").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("supplier_checks_company_supplier_idx").on(table.companyId, table.supplierId),
+]);
+
+export const supplierRequirementCommunications = sqliteTable("supplier_requirement_communications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id),
+  consultationId: integer("consultation_id").references(() => procurementConsultations.id),
+  purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id),
+  subject: text("subject").notNull(),
+  requirements: text("requirements").notNull(),
+  channel: text("channel").notNull().default("email"),
+  recipient: text("recipient").notNull(),
+  status: text("status").notNull().default("sent"),
+  communicatedAt: text("communicated_at").notNull(),
+  acknowledgedAt: text("acknowledged_at").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("supplier_requirements_company_supplier_idx").on(table.companyId, table.supplierId),
+]);
+
+export const procurementEvidenceRecords = sqliteTable("procurement_evidence_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  entityType: text("entity_type").notNull().default("supplier"),
+  entityId: integer("entity_id").notNull().default(0),
+  recordType: text("record_type").notNull(),
+  title: text("title").notNull(),
+  documentReference: text("document_reference").notNull().default(""),
+  retentionUntil: text("retention_until").notNull().default(""),
+  status: text("status").notNull().default("valid"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("procurement_evidence_company_idx").on(table.companyId, table.recordType),
+]);
 
 export const maintenanceWorkOrders = sqliteTable("maintenance_work_orders", {
   id: integer("id").primaryKey({ autoIncrement: true }),

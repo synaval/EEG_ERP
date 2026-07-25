@@ -20,6 +20,10 @@ export const COMPANY_PERMISSIONS = [
   ["interventions.execute", "Exécuter checklists, GPS et rapports", "Interventions"],
   ["maintenance.read", "Consulter les actifs et échéances", "Maintenance"],
   ["maintenance.write", "Gérer actifs, plans et contrôles", "Maintenance"],
+  ["purchases.read", "Consulter achats et prestataires externes", "Achats"],
+  ["purchases.write", "Gérer consultations, fournisseurs et contrôles", "Achats"],
+  ["purchases.evaluate", "Évaluer les offres et les prestataires", "Achats"],
+  ["purchases.approve", "Attribuer les consultations et qualifier les prestataires", "Achats"],
   ["documents.read", "Consulter les pièces jointes", "Documents"],
   ["documents.write", "Déposer et classer les documents", "Documents"],
   ["finance.read", "Consulter les données financières", "Finance"],
@@ -44,7 +48,14 @@ export const DEFAULT_COMPANY_ROLES = [
     code: "direction",
     name: "Direction",
     description: "Pilotage global, validation commerciale et lecture de l’audit.",
-    permissions: [...readOnly, "sales.approve", "projects.write", "finance.write"],
+    permissions: [
+      ...readOnly,
+      "sales.approve",
+      "projects.write",
+      "finance.write",
+      "purchases.evaluate",
+      "purchases.approve",
+    ],
   },
   {
     code: "qhse_manager",
@@ -54,6 +65,7 @@ export const DEFAULT_COMPANY_ROLES = [
       "company.identity.read", "company.organization.read", "company.processes.read",
       "company.processes.write", "crm.read", "projects.read", "interventions.read",
       "interventions.execute", "maintenance.read", "maintenance.write",
+      "purchases.read", "purchases.evaluate",
       "documents.read", "documents.write", "hse.read", "hse.write", "admin.audit.read",
     ],
   },
@@ -64,7 +76,8 @@ export const DEFAULT_COMPANY_ROLES = [
     permissions: [
       "company.identity.read", "company.organization.read", "crm.read", "projects.read",
       "projects.write", "interventions.read", "interventions.write", "interventions.execute",
-      "maintenance.read", "maintenance.write", "documents.read", "documents.write",
+      "maintenance.read", "maintenance.write", "purchases.read", "purchases.write",
+      "purchases.evaluate", "documents.read", "documents.write",
     ],
   },
   {
@@ -74,7 +87,7 @@ export const DEFAULT_COMPANY_ROLES = [
     permissions: [
       "company.identity.read", "company.organization.read", "crm.read",
       "interventions.read", "interventions.execute", "maintenance.read",
-      "documents.read", "documents.write", "hse.read",
+      "purchases.read", "documents.read", "documents.write", "hse.read",
     ],
   },
   {
@@ -84,7 +97,7 @@ export const DEFAULT_COMPANY_ROLES = [
     permissions: [
       "company.identity.read", "company.organization.read", "company.processes.read",
       "crm.read", "sales.read", "projects.read", "interventions.read",
-      "maintenance.read", "documents.read", "hse.read",
+      "maintenance.read", "purchases.read", "documents.read", "hse.read",
     ],
   },
 ] as const;
