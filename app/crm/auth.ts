@@ -92,6 +92,39 @@ export function companyIdsFor(session: ErpSession) {
   return session.memberships.map((entry) => entry.companyId);
 }
 
+export type TenantScope = {
+  activeCompanyId: number | null;
+  mode: "network" | "tenant";
+  valid: boolean;
+};
+
+export function resolveTenantScope(
+  session: ErpSession,
+  requestedCompanyId: number | null,
+): TenantScope {
+  const requested =
+    requestedCompanyId && Number.isInteger(requestedCompanyId)
+      ? requestedCompanyId
+      : null;
+  if (session.isSuperAdmin) {
+    return {
+      activeCompanyId: requested,
+      mode: requested ? "tenant" : "network",
+      valid: true,
+    };
+  }
+  const allowed = companyIdsFor(session);
+  if (requested && !allowed.includes(requested)) {
+    return { activeCompanyId: null, mode: "tenant", valid: false };
+  }
+  const activeCompanyId = requested || allowed[0] || null;
+  return {
+    activeCompanyId,
+    mode: "tenant",
+    valid: Boolean(activeCompanyId),
+  };
+}
+
 export function isSuperAdminEmail(email: string) {
   return SUPER_ADMINS.has(email.toLowerCase());
 }

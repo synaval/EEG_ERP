@@ -27,6 +27,7 @@ import {
   canAccessCompany,
   companyIdsFor,
   getErpSession,
+  resolveTenantScope,
   type ErpSession,
 } from "../../../crm/auth";
 
@@ -70,6 +71,11 @@ export async function GET(request: Request) {
   const db = getDb();
   const url = new URL(request.url);
   const assetId = Number(url.searchParams.get("assetId"));
+  const scope = resolveTenantScope(
+    session,
+    Number(url.searchParams.get("tenantId")) || null,
+  );
+  if (!scope.valid) return error("Tenant hors de votre périmètre", 403);
 
   if (assetId) {
     if (!(await canAccessEntity(session, "asset", assetId, "maintenance.read")))
@@ -80,6 +86,11 @@ export async function GET(request: Request) {
       .where(eq(maintenanceAssets.id, assetId))
       .limit(1);
     if (!asset) return error("Actif introuvable", 404);
+    if (
+      scope.activeCompanyId &&
+      asset.companyId !== scope.activeCompanyId
+    )
+      return error("Cet actif appartient à un autre tenant", 403);
     const [type, client, site, actions, observations, plans, usage, inspections, upcomingInterventions, files, auditRows] =
       await Promise.all([
         asset.assetTypeId
@@ -122,12 +133,18 @@ export async function GET(request: Request) {
     });
   }
 
-  const companyIds = session.isSuperAdmin ? [] : companyIdsFor(session);
+  const companyIds = scope.activeCompanyId
+    ? [scope.activeCompanyId]
+    : session.isSuperAdmin
+      ? []
+      : companyIdsFor(session);
   if (!session.isSuperAdmin && !companyIds.length) return error("Aucun périmètre entreprise", 403);
-  const companyFilter = session.isSuperAdmin
+  const companyFilter = session.isSuperAdmin && !scope.activeCompanyId
     ? undefined
     : inArray(maintenanceAssets.companyId, companyIds);
-  const typeFilter = session.isSuperAdmin ? undefined : inArray(assetTypes.companyId, companyIds);
+  const typeFilter = session.isSuperAdmin && !scope.activeCompanyId
+    ? undefined
+    : inArray(assetTypes.companyId, companyIds);
   const assets = await db
     .select()
     .from(maintenanceAssets)
@@ -140,10 +157,10 @@ export async function GET(request: Request) {
       db.select().from(assetTypes).where(typeFilter).orderBy(assetTypes.name),
       db.select().from(inspectionTemplates).where(eq(inspectionTemplates.active, true)).orderBy(inspectionTemplates.name),
       db.select().from(assetTypeTemplateLinks),
-      session.isSuperAdmin
+      session.isSuperAdmin && !scope.activeCompanyId
         ? db.select().from(companies).orderBy(companies.name)
         : db.select().from(companies).where(inArray(companies.id, companyIds)).orderBy(companies.name),
-      session.isSuperAdmin
+      session.isSuperAdmin && !scope.activeCompanyId
         ? db.select().from(clientSites).orderBy(clientSites.name)
         : db.select().from(clientSites).where(inArray(clientSites.companyId, companyIds)).orderBy(clientSites.name),
       ids.length
@@ -183,6 +200,7 @@ export async function GET(request: Request) {
   for (const asset of regulatoryAssets.filter((row) => ["due_soon", "overdue"].includes(row.scheduleStatus))) {
     const statusLabel = asset.scheduleStatus === "overdue" ? "en retard" : "bientôt à échéance";
     await db.insert(notifications).values({
+      companyId: asset.companyId,
       userEmail: session.user.email.toLowerCase(),
       title: asset.scheduleStatus === "overdue" ? "Contrôle réglementaire en retard" : "Contrôle réglementaire bientôt dû",
       message: `${asset.name} · ${statusLabel} · ${asset.nextControlAt.slice(0, 10)}`,
@@ -226,12 +244,19 @@ export async function POST(request: Request) {
   const db = getDb();
   const payload = (await request.json()) as Record<string, unknown>;
   const action = clean(payload.action, 60);
+  const scope = resolveTenantScope(
+    session,
+    Number(payload.tenantScopeId) || null,
+  );
+  if (!scope.valid) return error("Tenant hors de votre périmètre", 403);
 
   if (action === "createType") {
     const companyId = Number(payload.companyId);
     const name = clean(payload.name, 120);
     const code = clean(payload.code, 60).toUpperCase().replace(/[^A-Z0-9_-]+/g, "-");
     if (!companyId || !name || !code) return error("Entreprise, code et nom obligatoires");
+    if (scope.activeCompanyId && companyId !== scope.activeCompanyId)
+      return error("Ce type appartient à un autre tenant", 403);
     if (!canAccessCompany(session, companyId, "maintenance.write")) return error("Création non autorisée", 403);
     const fields = Array.isArray(payload.fields)
       ? payload.fields.map((field) => clean(field, 80)).filter(Boolean).slice(0, 30)
@@ -252,6 +277,8 @@ export async function POST(request: Request) {
     const templateId = Number(payload.templateId);
     const [type] = assetTypeId ? await db.select().from(assetTypes).where(eq(assetTypes.id, assetTypeId)).limit(1) : [];
     if (!type || !templateId) return error("Type d’actif et modèle obligatoires");
+    if (scope.activeCompanyId && type.companyId !== scope.activeCompanyId)
+      return error("Ce type appartient à un autre tenant", 403);
     if (!canAccessCompany(session, type.companyId, "maintenance.write")) return error("Association non autorisée", 403);
     const [row] = await db.insert(assetTypeTemplateLinks).values({ assetTypeId, templateId, required: payload.required !== false }).onConflictDoNothing().returning();
     return Response.json({ row: row || null }, { status: 201 });
@@ -264,6 +291,8 @@ export async function POST(request: Request) {
     const name = clean(payload.name, 220);
     const [client] = clientId ? await db.select().from(clients).where(eq(clients.id, clientId)).limit(1) : [];
     if (!client?.companyId || !name) return error("Client et désignation obligatoires");
+    if (scope.activeCompanyId && client.companyId !== scope.activeCompanyId)
+      return error("Ce client appartient à un autre tenant", 403);
     if (!canAccessCompany(session, client.companyId, "maintenance.write")) return error("Création non autorisée", 403);
     if (siteId) {
       const [site] = await db.select().from(clientSites).where(eq(clientSites.id, siteId)).limit(1);
@@ -315,6 +344,15 @@ export async function POST(request: Request) {
   const assetId = Number(payload.assetId || payload.id);
   if (!assetId) return error("Actif invalide");
   if (!(await canWriteAsset(session, assetId))) return error("Modification non autorisée", 403);
+  if (scope.activeCompanyId) {
+    const [scopedAsset] = await db
+      .select({ companyId: maintenanceAssets.companyId })
+      .from(maintenanceAssets)
+      .where(eq(maintenanceAssets.id, assetId))
+      .limit(1);
+    if (!scopedAsset || scopedAsset.companyId !== scope.activeCompanyId)
+      return error("Cet actif appartient à un autre tenant", 403);
+  }
 
   if (action === "updateAsset") {
     const [current] = await db.select().from(maintenanceAssets).where(eq(maintenanceAssets.id, assetId)).limit(1);

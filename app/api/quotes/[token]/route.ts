@@ -238,6 +238,7 @@ export async function POST(
     metadataJson: JSON.stringify({ interventionId, decisionId: record.id }),
   });
   await db.insert(notifications).values({
+    companyId: quote.document.companyId || quote.company?.id || null,
     userEmail: "exploit.engin@gmail.com",
     title: decision === "accepted" ? "Devis accepté" : "Devis refusé",
     message: `${quote.document.number} · ${quote.document.title}${interventionId ? ` · intervention #${interventionId} créée` : ""}`,

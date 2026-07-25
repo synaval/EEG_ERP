@@ -102,18 +102,36 @@ const emptyData: DashboardData = {
   onboarding: { types: false, assets: false, templates: false },
 };
 
-async function jsonPost(payload: Record<string, unknown>) {
+async function jsonPost(
+  payload: Record<string, unknown>,
+  tenantCompanyId: number | null,
+) {
   const response = await fetch("/api/erp/assets", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      ...(tenantCompanyId ? { tenantScopeId: tenantCompanyId } : {}),
+    }),
   });
   const body = await response.json() as { error?: string };
   if (!response.ok) throw new Error(body.error || "L’opération a échoué");
   return body;
 }
 
-export default function AssetManagement({ store, query, view, open }: { store: Store; query: string; view: string; open: () => void }) {
+export default function AssetManagement({
+  store,
+  query,
+  view,
+  open,
+  tenantCompanyId,
+}: {
+  store: Store;
+  query: string;
+  view: string;
+  open: () => void;
+  tenantCompanyId: number | null;
+}) {
   const [data, setData] = useState<DashboardData>(emptyData);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -127,7 +145,12 @@ export default function AssetManagement({ store, query, view, open }: { store: S
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/erp/assets", { cache: "no-store" });
+      const tenantQuery = tenantCompanyId
+        ? `?tenantId=${tenantCompanyId}`
+        : "";
+      const response = await fetch(`/api/erp/assets${tenantQuery}`, {
+        cache: "no-store",
+      });
       const body = await response.json() as DashboardData & { error?: string };
       if (!response.ok) throw new Error(body.error || "Chargement impossible");
       setData(body);
@@ -137,7 +160,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantCompanyId]);
   useEffect(() => {
     const initial = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(initial);
@@ -218,9 +241,9 @@ export default function AssetManagement({ store, query, view, open }: { store: S
       {view === "inspections" && <OperationsList title="Inspections récentes" rows={data.inspections} assets={data.assets} columns={["verdict", "status", "completedAt"]} empty="Aucune inspection sur les 30 derniers jours." onAsset={setProfileId} />}
       {view === "schedule" && <RegulatorySchedule rows={data.schedule} sites={data.sites} onAsset={setProfileId} />}
       {view === "plans" && <OperationsList title="Plans de maintenance préventive" rows={data.plans} assets={data.assets} columns={["triggerType", "nextDueDate", "nextDueValue"]} empty="Aucun plan préventif paramétré." onAsset={setProfileId} />}
-      {view === "types" && <AssetSettings data={data} refresh={load} />}
-      {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} />}
-      {importOpen && <ImportAssets data={data} store={store} close={() => setImportOpen(false)} done={() => { void load(); }} />}
+      {view === "types" && <AssetSettings data={data} refresh={load} tenantCompanyId={tenantCompanyId} />}
+      {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} tenantCompanyId={tenantCompanyId} />}
+      {importOpen && <ImportAssets data={data} store={store} close={() => setImportOpen(false)} done={() => { void load(); }} tenantCompanyId={tenantCompanyId} />}
     </div>
   );
 }
@@ -252,18 +275,18 @@ function RegulatorySchedule({ rows, sites, onAsset }: { rows: Asset[]; sites: Ro
   </section>;
 }
 
-function AssetSettings({ data, refresh }: { data: DashboardData; refresh: () => Promise<void> }) {
+function AssetSettings({ data, refresh, tenantCompanyId }: { data: DashboardData; refresh: () => Promise<void>; tenantCompanyId: number | null }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submitType(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-    try { await jsonPost({ action: "createType", ...values }); event.currentTarget.reset(); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Création impossible"); } finally { setBusy(false); }
+    try { await jsonPost({ action: "createType", ...values }, tenantCompanyId); event.currentTarget.reset(); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Création impossible"); } finally { setBusy(false); }
   }
   async function link(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-    try { await jsonPost({ action: "linkTemplate", ...values }); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Association impossible"); } finally { setBusy(false); }
+    try { await jsonPost({ action: "linkTemplate", ...values }, tenantCompanyId); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Association impossible"); } finally { setBusy(false); }
   }
   return <div className="asset-settings">
     {error && <div className="asset-alert">{error}</div>}
@@ -298,16 +321,20 @@ type ImportResult = {
   errors: Array<{ line: number; message: string }>;
 };
 
-function ImportAssets({ data, store, close, done }: { data: DashboardData; store: Store; close: () => void; done: () => void }) {
+function ImportAssets({ data, store, close, done, tenantCompanyId }: { data: DashboardData; store: Store; close: () => void; done: () => void; tenantCompanyId: number | null }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [companyId, setCompanyId] = useState("");
+  const [companyId, setCompanyId] = useState(
+    tenantCompanyId ? String(tenantCompanyId) : "",
+  );
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     const form = new FormData(event.currentTarget);
     form.set("mode", preview ? "commit" : "preview");
+    if (tenantCompanyId)
+      form.set("tenantScopeId", String(tenantCompanyId));
     const response = await fetch("/api/erp/assets/import", { method: "POST", body: form });
     const body = await response.json() as { error?: string; preview?: ImportPreview } & Partial<ImportResult>;
     setBusy(false);
@@ -363,22 +390,25 @@ type AssetDetail = {
 const profileTabs = ["overview", "activity", "details", "documents", "images", "maintenance", "usage", "observations"] as const;
 const profileLabels: Record<string, string> = { overview: "Vue d’ensemble", activity: "Activité", details: "Détails", documents: "Documents", images: "Images", maintenance: "Maintenance", usage: "Utilisation", observations: "Observations" };
 
-function AssetProfile({ assetId, close, refreshDashboard }: { assetId: number; close: () => void; refreshDashboard: () => Promise<void> }) {
+function AssetProfile({ assetId, close, refreshDashboard, tenantCompanyId }: { assetId: number; close: () => void; refreshDashboard: () => Promise<void>; tenantCompanyId: number | null }) {
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [tab, setTab] = useState<(typeof profileTabs)[number]>("overview");
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    const response = await fetch(`/api/erp/assets?assetId=${assetId}`, { cache: "no-store" });
+    const params = new URLSearchParams({ assetId: String(assetId) });
+    if (tenantCompanyId)
+      params.set("tenantId", String(tenantCompanyId));
+    const response = await fetch(`/api/erp/assets?${params}`, { cache: "no-store" });
     const body = await response.json() as AssetDetail & { error?: string };
     if (!response.ok) return setError(body.error || "Chargement impossible");
     setDetail(body); setError("");
-  }, [assetId]);
+  }, [assetId, tenantCompanyId]);
   useEffect(() => {
     const initial = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(initial);
   }, [load]);
   async function mutate(payload: Record<string, unknown>) {
-    try { await jsonPost({ ...payload, assetId }); await load(); await refreshDashboard(); return true; } catch (reason) { setError(reason instanceof Error ? reason.message : "Opération impossible"); return false; }
+    try { await jsonPost({ ...payload, assetId }, tenantCompanyId); await load(); await refreshDashboard(); return true; } catch (reason) { setError(reason instanceof Error ? reason.message : "Opération impossible"); return false; }
   }
   if (!detail) return <div className="asset-modal-bg"><section className="asset-profile asset-profile-loading">{error || "Chargement de la fiche actif…"}</section></div>;
   const { asset } = detail;

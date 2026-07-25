@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const companies = sqliteTable("companies", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -678,6 +678,7 @@ export const locationEvents = sqliteTable("location_events", {
 
 export const notifications = sqliteTable("notifications", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   userEmail: text("user_email").notNull(),
   title: text("title").notNull(),
   message: text("message").notNull(),
@@ -687,7 +688,9 @@ export const notifications = sqliteTable("notifications", {
   dedupeKey: text("dedupe_key").unique(),
   isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (table) => [
+  index("notifications_company_user_idx").on(table.companyId, table.userEmail),
+]);
 
 export const ledgerAccounts = sqliteTable("ledger_accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -724,10 +727,13 @@ export const journalLines = sqliteTable("journal_lines", {
 
 export const aiConversations = sqliteTable("ai_conversations", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").references(() => companies.id),
   userEmail: text("user_email").notNull(),
   title: text("title").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (table) => [
+  index("ai_conversations_company_user_idx").on(table.companyId, table.userEmail),
+]);
 
 export const aiMessages = sqliteTable("ai_messages", {
   id: integer("id").primaryKey({ autoIncrement: true }),

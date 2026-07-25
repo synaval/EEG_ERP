@@ -11,7 +11,11 @@ import {
 } from "../../../../../db/schema";
 import { parseImportFile, normalizeKey, type ImportRow } from "../../../../../lib/spreadsheet-import";
 import { initializeRegulatoryAsset } from "../../../../../lib/regulatory-scheduling";
-import { canAccessCompany, getErpSession } from "../../../../crm/auth";
+import {
+  canAccessCompany,
+  getErpSession,
+  resolveTenantScope,
+} from "../../../../crm/auth";
 
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
@@ -173,6 +177,12 @@ export async function POST(request: Request) {
     return error("Le fichier doit peser moins de 10 Mo", 413);
   if (!canAccessCompany(session, companyId, "maintenance.write"))
     return error("Import non autorisé", 403);
+  const scope = resolveTenantScope(
+    session,
+    Number(form.get("tenantScopeId")) || null,
+  );
+  if (!scope.valid || (scope.activeCompanyId && companyId !== scope.activeCompanyId))
+    return error("L’import cible un autre tenant", 403);
 
   const db = getDb();
   const [client] = await db

@@ -1,3 +1,4 @@
+import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../../../../db";
 import {
   clientSites,
@@ -43,18 +44,80 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const resource = url.searchParams.get("resource") || "";
   const format = url.searchParams.get("format") === "json" ? "json" : "csv";
+  const tenantId = Number(url.searchParams.get("tenantId")) || null;
   if (!resourceLabels[resource]) return Response.json({ error: "Ressource d’export inconnue" }, { status: 400 });
 
   const db = getDb();
   let rows: ExportRow[] = [];
-  if (resource === "companies") rows = await db.select().from(companies) as unknown as ExportRow[];
-  if (resource === "clients") rows = await db.select().from(clients) as unknown as ExportRow[];
-  if (resource === "sites") rows = await db.select().from(clientSites) as unknown as ExportRow[];
-  if (resource === "projects") rows = await db.select().from(projects) as unknown as ExportRow[];
-  if (resource === "interventions") rows = await db.select().from(interventions) as unknown as ExportRow[];
-  if (resource === "assets") rows = await db.select().from(maintenanceAssets) as unknown as ExportRow[];
+  if (tenantId) {
+    const [tenant] = await db
+      .select({ id: companies.id })
+      .from(companies)
+      .where(eq(companies.id, tenantId))
+      .limit(1);
+    if (!tenant)
+      return Response.json({ error: "Tenant introuvable" }, { status: 404 });
+  }
+  if (resource === "companies")
+    rows = await db
+      .select()
+      .from(companies)
+      .where(tenantId ? eq(companies.id, tenantId) : undefined) as unknown as ExportRow[];
+  if (resource === "clients")
+    rows = await db
+      .select()
+      .from(clients)
+      .where(tenantId ? eq(clients.companyId, tenantId) : undefined) as unknown as ExportRow[];
+  if (resource === "sites")
+    rows = await db
+      .select()
+      .from(clientSites)
+      .where(tenantId ? eq(clientSites.companyId, tenantId) : undefined) as unknown as ExportRow[];
+  if (resource === "projects")
+    rows = await db
+      .select()
+      .from(projects)
+      .where(tenantId ? eq(projects.companyId, tenantId) : undefined) as unknown as ExportRow[];
+  if (resource === "interventions")
+    rows = await db
+      .select()
+      .from(interventions)
+      .where(tenantId ? eq(interventions.companyId, tenantId) : undefined) as unknown as ExportRow[];
+  if (resource === "assets")
+    rows = await db
+      .select()
+      .from(maintenanceAssets)
+      .where(tenantId ? eq(maintenanceAssets.companyId, tenantId) : undefined) as unknown as ExportRow[];
   if (resource === "hse") {
-    const [hseRows, qualityRows] = await Promise.all([db.select().from(hseEvents), db.select().from(qualityRecords)]);
+    const projectRows = tenantId
+      ? await db
+          .select({ id: projects.id })
+          .from(projects)
+          .where(eq(projects.companyId, tenantId))
+      : [];
+    const projectIds = projectRows.map((row) => row.id);
+    const [hseRows, qualityRows] = await Promise.all([
+      db
+        .select()
+        .from(hseEvents)
+        .where(
+          tenantId
+            ? projectIds.length
+              ? inArray(hseEvents.projectId, projectIds)
+              : eq(hseEvents.id, -1)
+            : undefined,
+        ),
+      db
+        .select()
+        .from(qualityRecords)
+        .where(
+          tenantId
+            ? projectIds.length
+              ? inArray(qualityRecords.projectId, projectIds)
+              : eq(qualityRecords.id, -1)
+            : undefined,
+        ),
+    ]);
     rows = [
       ...hseRows.map((row) => ({ domain: "HSE", ...row })),
       ...qualityRows.map((row) => ({ domain: "Qualité", ...row })),

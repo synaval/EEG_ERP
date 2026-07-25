@@ -29,6 +29,11 @@ export async function POST(request: Request) {
   const [row] = await db.insert(locationEvents).values({ interventionId, employeeId: Number(body.employeeId) || null, eventType, latitude: latitude.toFixed(7), longitude: longitude.toFixed(7), accuracy: Math.max(0, Math.round(Number(body.accuracy) || 0)), note: String(body.note || "").slice(0, 300), capturedAt: new Date().toISOString() }).returning();
   if (eventType === "arrival") await db.update(interventions).set({ status: "on_site" }).where(eq(interventions.id, interventionId));
   if (eventType === "departure") await db.update(interventions).set({ status: "completed" }).where(eq(interventions.id, interventionId));
-  await db.insert(notifications).values({ userEmail: user.email.toLowerCase(), title: eventType === "arrival" ? "Arrivée terrain confirmée" : "Point GPS enregistré", message: `Intervention #${interventionId} · précision ${row.accuracy} m`, type: "field", entityType: "intervention", entityId: interventionId });
+  const [intervention] = await db
+    .select({ companyId: interventions.companyId })
+    .from(interventions)
+    .where(eq(interventions.id, interventionId))
+    .limit(1);
+  await db.insert(notifications).values({ companyId: intervention?.companyId || null, userEmail: user.email.toLowerCase(), title: eventType === "arrival" ? "Arrivée terrain confirmée" : "Point GPS enregistré", message: `Intervention #${interventionId} · précision ${row.accuracy} m`, type: "field", entityType: "intervention", entityId: interventionId });
   return Response.json({ location: row }, { status: 201 });
 }

@@ -38,7 +38,10 @@ import {
   timeEntries,
   workOrders,
 } from "../../../db/schema";
-import { getErpSession } from "../../crm/auth";
+import {
+  getErpSession,
+  resolveTenantScope,
+} from "../../crm/auth";
 import { initializeRegulatoryAsset } from "../../../lib/regulatory-scheduling";
 
 const error = (message: string, status = 400) =>
@@ -222,66 +225,80 @@ async function mutationCompanyId(
     const [row] = await db.select({ projectId: hseEvents.projectId }).from(hseEvents).where(eq(hseEvents.id, id)).limit(1);
     return row?.projectId ? pickProject(row.projectId) : null;
   }
+  if (action.includes("Expense")) {
+    const [row] = await db
+      .select({ projectId: expenseEntries.projectId })
+      .from(expenseEntries)
+      .where(eq(expenseEntries.id, id))
+      .limit(1);
+    return row?.projectId ? pickProject(row.projectId) : null;
+  }
   return null;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getErpSession();
   if (!session) return error("Accès refusé", 403);
   const db = getDb();
-  const existingAccounts = await db
-    .select({ id: ledgerAccounts.id })
-    .from(ledgerAccounts)
-    .limit(1);
-  if (!existingAccounts.length) {
-    await db
-      .insert(ledgerAccounts)
-      .values([
-        { code: "401", name: "Fournisseurs", accountType: "liability" },
-        { code: "411", name: "Clients", accountType: "asset" },
-        { code: "443", name: "TVA facturée", accountType: "liability" },
-        { code: "445", name: "TVA récupérable", accountType: "asset" },
-        { code: "521", name: "Banque", accountType: "asset" },
-        { code: "571", name: "Caisse", accountType: "asset" },
-        { code: "601", name: "Achats de marchandises", accountType: "expense" },
-        { code: "622", name: "Services extérieurs", accountType: "expense" },
-        { code: "701", name: "Ventes de marchandises", accountType: "revenue" },
-        {
-          code: "706",
-          name: "Prestations de services",
-          accountType: "revenue",
-        },
-      ])
-      .onConflictDoNothing();
-  }
-  const existingConnectors = await db
-    .select({ id: syncConnectors.id })
-    .from(syncConnectors)
-    .limit(1);
-  if (!existingConnectors.length) {
-    await db
-      .insert(syncConnectors)
-      .values([
-        {
-          name: "Référentiel clients",
-          resourceGroup: "crm",
-          description: "Comptes entreprise, contacts et sites clients",
-          schedule: "Toutes les 6 heures",
-        },
-        {
-          name: "Opérations terrain",
-          resourceGroup: "operations",
-          description: "Projets, interventions et équipements maintenus",
-          schedule: "Toutes les heures",
-        },
-        {
-          name: "HSE & Qualité",
-          resourceGroup: "hse",
-          description: "Événements HSE, contrôles et actions correctives",
-          schedule: "Toutes les 2 heures",
-        },
-      ])
-      .onConflictDoNothing();
+  const url = new URL(request.url);
+  const requestedCompanyId = Number(url.searchParams.get("tenantId")) || null;
+  const scope = resolveTenantScope(session, requestedCompanyId);
+  if (!scope.valid) return error("Tenant hors de votre périmètre", 403);
+  if (scope.mode === "network" && session.isSuperAdmin) {
+    const existingAccounts = await db
+      .select({ id: ledgerAccounts.id })
+      .from(ledgerAccounts)
+      .limit(1);
+    if (!existingAccounts.length) {
+      await db
+        .insert(ledgerAccounts)
+        .values([
+          { code: "401", name: "Fournisseurs", accountType: "liability" },
+          { code: "411", name: "Clients", accountType: "asset" },
+          { code: "443", name: "TVA facturée", accountType: "liability" },
+          { code: "445", name: "TVA récupérable", accountType: "asset" },
+          { code: "521", name: "Banque", accountType: "asset" },
+          { code: "571", name: "Caisse", accountType: "asset" },
+          { code: "601", name: "Achats de marchandises", accountType: "expense" },
+          { code: "622", name: "Services extérieurs", accountType: "expense" },
+          { code: "701", name: "Ventes de marchandises", accountType: "revenue" },
+          {
+            code: "706",
+            name: "Prestations de services",
+            accountType: "revenue",
+          },
+        ])
+        .onConflictDoNothing();
+    }
+    const existingConnectors = await db
+      .select({ id: syncConnectors.id })
+      .from(syncConnectors)
+      .limit(1);
+    if (!existingConnectors.length) {
+      await db
+        .insert(syncConnectors)
+        .values([
+          {
+            name: "Référentiel clients",
+            resourceGroup: "crm",
+            description: "Comptes entreprise, contacts et sites clients",
+            schedule: "Toutes les 6 heures",
+          },
+          {
+            name: "Opérations terrain",
+            resourceGroup: "operations",
+            description: "Projets, interventions et équipements maintenus",
+            schedule: "Toutes les heures",
+          },
+          {
+            name: "HSE & Qualité",
+            resourceGroup: "hse",
+            description: "Événements HSE, contrôles et actions correctives",
+            schedule: "Toutes les 2 heures",
+          },
+        ])
+        .onConflictDoNothing();
+    }
   }
   const [
     companyRows,
@@ -355,6 +372,23 @@ export async function GET() {
     db.select().from(documentLines).orderBy(documentLines.sortOrder),
     db.select().from(quoteDecisions).orderBy(desc(quoteDecisions.id)),
   ]);
+  const allowedCompanyIds = new Set(
+    session.memberships.map((entry) => entry.companyId),
+  );
+  const accessibleCompanies = session.isSuperAdmin
+    ? companyRows.filter(
+        (row) =>
+          row.status === "client" || row.id === scope.activeCompanyId,
+      )
+    : companyRows.filter((row) => allowedCompanyIds.has(row.id));
+  const tenantOptions = accessibleCompanies.map((company) => ({
+    id: company.id,
+    name: company.tradeName || company.name,
+    legalName: company.name,
+    category: company.category,
+    industry: company.industry,
+    status: company.status,
+  }));
   const store = {
     companies: companyRows,
     clients: clientRows,
@@ -393,24 +427,53 @@ export async function GET() {
       isSuperAdmin: session.isSuperAdmin,
       memberships: session.memberships,
     },
+    scope: {
+      mode: scope.mode,
+      activeCompanyId: scope.activeCompanyId,
+    },
+    tenantOptions,
   };
-  if (session.isSuperAdmin) return Response.json(store);
-  const allowedCompanies = new Set(session.memberships.map((entry) => entry.companyId));
-  const scopedCompanies = companyRows.filter((row) => allowedCompanies.has(row.id));
-  const scopedClients = clientRows.filter((row) => row.companyId && allowedCompanies.has(row.companyId));
+  if (scope.mode === "network" && session.isSuperAdmin)
+    return Response.json(store);
+  const activeCompanyId = scope.activeCompanyId as number;
+  const scopedCompanies = companyRows.filter(
+    (row) => row.id === activeCompanyId,
+  );
+  const scopedClients = clientRows.filter(
+    (row) => row.companyId === activeCompanyId,
+  );
   const clientIds = new Set(scopedClients.map((row) => row.id));
-  const scopedSites = siteRows.filter((row) => allowedCompanies.has(row.companyId));
+  const scopedSites = siteRows.filter(
+    (row) => row.companyId === activeCompanyId,
+  );
   const scopedDeals = dealRows.filter((row) => clientIds.has(row.clientId));
   const scopedDocuments = documentRows.filter((row) =>
-    (row.companyId && allowedCompanies.has(row.companyId)) || clientIds.has(row.clientId),
+    row.companyId === activeCompanyId || clientIds.has(row.clientId),
   );
   const documentIds = new Set(scopedDocuments.map((row) => row.id));
-  const scopedProjects = projectRows.filter((row) => row.companyId && allowedCompanies.has(row.companyId));
+  const scopedProjects = projectRows.filter(
+    (row) => row.companyId === activeCompanyId,
+  );
   const projectIds = new Set(scopedProjects.map((row) => row.id));
-  const scopedInterventions = interventionRows.filter((row) => row.companyId && allowedCompanies.has(row.companyId));
+  const scopedInterventions = interventionRows.filter(
+    (row) => row.companyId === activeCompanyId,
+  );
   const interventionIds = new Set(scopedInterventions.map((row) => row.id));
-  const scopedAssets = assetRows.filter((row) => clientIds.has(row.clientId));
-  const has = (permission: string) => session.memberships.some((entry) => entry.permissions.includes(permission));
+  const scopedAssets = assetRows.filter(
+    (row) =>
+      row.companyId === activeCompanyId || clientIds.has(row.clientId),
+  );
+  const scopedPurchases = purchaseRows.filter(
+    (row) => Boolean(row.projectId && projectIds.has(row.projectId)),
+  );
+  const supplierIds = new Set(
+    scopedPurchases.map((row) => row.supplierId),
+  );
+  const membership = session.memberships.find(
+    (entry) => entry.companyId === activeCompanyId,
+  );
+  const has = (permission: string) =>
+    session.isSuperAdmin || Boolean(membership?.permissions.includes(permission));
   return Response.json({
     ...store,
     companies: scopedCompanies,
@@ -426,21 +489,23 @@ export async function GET() {
     assets: has("maintenance.read") ? scopedAssets : [],
     inventory: [],
     tickets: has("crm.read") ? ticketRows.filter((row) => clientIds.has(row.clientId)) : [],
-    hseEvents: has("hse.read") ? hseRows.filter((row) => !row.projectId || projectIds.has(row.projectId)) : [],
-    suppliers: [],
+    hseEvents: has("hse.read") ? hseRows.filter((row) => Boolean(row.projectId && projectIds.has(row.projectId))) : [],
+    suppliers: scopedPurchases.length
+      ? supplierRows.filter((row) => supplierIds.has(row.id))
+      : [],
     salesOrders: has("sales.read") ? saleRows.filter((row) => clientIds.has(row.clientId)) : [],
-    purchaseOrders: [],
+    purchaseOrders: scopedPurchases,
     employees: [],
     leaveRequests: [],
     timeEntries: has("interventions.read") ? timeRows.filter((row) =>
       (row.projectId && projectIds.has(row.projectId)) ||
       (row.interventionId && interventionIds.has(row.interventionId)),
     ) : [],
-    qualityRecords: has("hse.read") ? qualityRows.filter((row) => !row.projectId || projectIds.has(row.projectId)) : [],
+    qualityRecords: has("hse.read") ? qualityRows.filter((row) => Boolean(row.projectId && projectIds.has(row.projectId))) : [],
     fleetVehicles: [],
     expenses: has("finance.read") ? expenseRows.filter((row) => row.projectId && projectIds.has(row.projectId)) : [],
     workOrders: has("projects.read") ? workOrderRows.filter((row) => row.projectId && projectIds.has(row.projectId)) : [],
-    ledgerAccounts: has("finance.read") ? accountRows : [],
+    ledgerAccounts: [],
     journalEntries: [],
     journalLines: [],
     interventionDocuments: interventionDocumentRows.filter((row) => interventionIds.has(row.interventionId) && documentIds.has(row.documentId)),
@@ -459,9 +524,27 @@ export async function POST(request: Request) {
   const payload = (await request.json()) as Record<string, unknown>;
   const action = clean(payload.action, 80);
   const db = getDb();
+  const scope = resolveTenantScope(
+    session,
+    Number(payload.tenantScopeId) || null,
+  );
+  if (!scope.valid) return error("Tenant hors de votre périmètre", 403);
+  const requestedCompanyId = await mutationCompanyId(db, action, payload);
+  if (scope.mode === "tenant") {
+    if (!requestedCompanyId)
+      return error(
+        "Cette donnée n’est pas rattachable au tenant actif. Revenez au hub EEG pour les fonctions globales.",
+        403,
+      );
+    if (requestedCompanyId !== scope.activeCompanyId)
+      return error("Cette opération appartient à un autre tenant", 403);
+  }
 
   if (!session.isSuperAdmin) {
-    const granted = new Set(session.memberships.flatMap((entry) => entry.permissions));
+    const membership = session.memberships.find(
+      (entry) => entry.companyId === scope.activeCompanyId,
+    );
+    const granted = new Set(membership?.permissions || []);
     const required = action.startsWith("createClient") || action.includes("Deal")
       ? "crm.write"
       : action.includes("Document") || action.includes("SalesOrder")
@@ -478,7 +561,6 @@ export async function POST(request: Request) {
                   ? "finance.write"
                   : "platform.admin";
     if (!granted.has(required)) return error("Cette action n’est pas autorisée par votre rôle", 403);
-    const requestedCompanyId = await mutationCompanyId(db, action, payload);
     if (!requestedCompanyId)
       return error("Cette opération globale est réservée aux administrateurs EEG", 403);
     if (!session.memberships.some((entry) => entry.companyId === requestedCompanyId))
@@ -1166,6 +1248,7 @@ export async function POST(request: Request) {
       await db
         .insert(notifications)
         .values({
+          companyId: requestedCompanyId,
           userEmail: user.email.toLowerCase(),
           title: "Seuil de stock atteint",
           message: `${item.name} : ${quantity} ${item.unit} disponibles`,
@@ -1443,6 +1526,7 @@ export async function POST(request: Request) {
       await db
         .insert(notifications)
         .values({
+          companyId: requestedCompanyId,
           userEmail: user.email.toLowerCase(),
           title: "Alerte HSE",
           message: `${row.title} · gravité ${row.severity}`,
@@ -1574,6 +1658,7 @@ export async function POST(request: Request) {
       await db
         .insert(notifications)
         .values({
+          companyId: requestedCompanyId,
           userEmail: user.email.toLowerCase(),
           title: "Ticket SAV prioritaire",
           message: row.title,

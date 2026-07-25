@@ -68,6 +68,14 @@ type Project = {
   manager: string;
   deadline: string;
 };
+type TenantOption = {
+  id: number;
+  name: string;
+  legalName: string;
+  category: string;
+  industry: string;
+  status: string;
+};
 type Store = {
   companies: Row[];
   clients: Client[];
@@ -102,6 +110,19 @@ type Store = {
   syncConnectors: Row[];
   syncRuns: Row[];
   exportJobs: Row[];
+  access: {
+    isSuperAdmin: boolean;
+    memberships: Array<{
+      companyId: number;
+      roleName: string;
+      permissions: string[];
+    }>;
+  };
+  scope: {
+    mode: "network" | "tenant";
+    activeCompanyId: number | null;
+  };
+  tenantOptions: TenantOption[];
 };
 type Row = Record<string, string | number | null> & { id: number };
 type Option = [string, string];
@@ -157,6 +178,9 @@ const blank: Store = {
   syncConnectors: [],
   syncRuns: [],
   exportJobs: [],
+  access: { isSuperAdmin: false, memberships: [] },
+  scope: { mode: "tenant", activeCompanyId: null },
+  tenantOptions: [],
 };
 const location = {
   origin: "https://exploit-engineering.nordikperform.chatgpt.site",
@@ -186,6 +210,35 @@ const modules = [
   ["datahub", "Data Hub", "↻"],
   ["assistant", "EEG AI", "✦"],
 ] as const;
+
+const tenantModuleIds = new Set([
+  "home",
+  "dashboard",
+  "crm",
+  "sales",
+  "projects",
+  "field",
+  "maintenance",
+  "finance",
+  "quality",
+  "hse",
+  "support",
+]);
+
+const tenantActionIds = new Set([
+  "client",
+  "site",
+  "deal",
+  "salesOrder",
+  "document",
+  "project",
+  "task",
+  "intervention",
+  "expense",
+  "quality",
+  "hse",
+  "ticket",
+]);
 
 const moduleCopy: Record<string, [string, string]> = {
   home: [
@@ -467,6 +520,8 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [module, setModule] = useState("home");
   const [view, setView] = useState("overview");
   const [modal, setModal] = useState<string | null>(null);
+  const [tenantId, setTenantId] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -477,26 +532,22 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
   const load = useCallback(async () => {
     setLoading(true);
-    const r = await fetch("/api/erp");
+    const tenantQuery = tenantId
+      ? `?tenantId=${encodeURIComponent(tenantId)}`
+      : "";
+    const r = await fetch(`/api/erp${tenantQuery}`, { cache: "no-store" });
     const b = await r.json();
-    if (r.ok) setStore(b);
+    if (r.ok) {
+      setStore(b);
+      setError("");
+    }
     else setError(b.error || "Chargement impossible");
     setLoading(false);
-  }, []);
+  }, [tenantId]);
   useEffect(() => {
-    let active = true;
-    void fetch("/api/erp")
-      .then(async (r) => ({ ok: r.ok, body: await r.json() }))
-      .then(({ ok, body }) => {
-        if (!active) return;
-        if (ok) setStore(body);
-        else setError(body.error || "Chargement impossible");
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const initial = setTimeout(() => void load(), 0);
+    return () => clearTimeout(initial);
+  }, [load]);
   useEffect(() => {
     const sync = async () => {
       setOnline(true);
@@ -522,11 +573,14 @@ export default function EegErpApp({ userName }: { userName: string }) {
   }, [load]);
   async function post(payload: Record<string, unknown>) {
     setError("");
+    const scopedPayload = store.scope.activeCompanyId
+      ? { ...payload, tenantScopeId: store.scope.activeCompanyId }
+      : payload;
     try {
       const r = await fetch("/api/erp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(scopedPayload),
       });
       const b = await r.json();
       if (!r.ok) {
@@ -537,7 +591,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
       setModal(null);
       return true;
     } catch {
-      const count = queueOperation(payload);
+      const count = queueOperation(scopedPayload);
       setPending(count);
       setOnline(false);
       setError(
@@ -549,15 +603,38 @@ export default function EegErpApp({ userName }: { userName: string }) {
   }
   const config = useMemo(() => formConfigs(store), [store]);
   const [title, subtitle] = moduleCopy[module] || moduleCopy.home;
-  const actions = moduleActions[module] || [];
+  const actions = (moduleActions[module] || []).filter(
+    (action) =>
+      store.scope.mode === "network" || tenantActionIds.has(action),
+  );
+  const visibleModules =
+    store.scope.mode === "tenant"
+      ? modules.filter(([id]) => tenantModuleIds.has(id))
+      : modules;
   const tabs = useMemo(() => moduleTabs(module, store), [module, store]);
+  const activeTenant = store.tenantOptions.find(
+    (tenant) => tenant.id === store.scope.activeCompanyId,
+  );
+  const initials = userName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "EE";
   const navigate = useCallback((target: string) => {
     setModule(target);
     setView("overview");
     setQuery("");
   }, []);
+  const changeTenant = (value: string) => {
+    setTenantId(value);
+    setModule("dashboard");
+    setView("overview");
+    setQuery("");
+    setModal(null);
+  };
   return (
-    <main className="crm-shell erp-shell">
+    <main className={`crm-shell erp-shell ${sidebarCollapsed ? "erp-collapsed" : ""}`}>
       <aside className="crm-side erp-side">
         <Link
           href="/"
@@ -578,14 +655,15 @@ export default function EegErpApp({ userName }: { userName: string }) {
           </div>
         </div>
         <nav>
-          {modules.map(([id, name, icon]) => (
+          {visibleModules.map(([id, name, icon]) => (
             <button
               key={id}
               className={module === id ? "active" : ""}
               onClick={() => navigate(id)}
+              title={name}
             >
-              <span>{icon}</span>
-              {name}
+              <span className="erp-nav-icon">{icon}</span>
+              <span className="erp-nav-label">{name}</span>
             </button>
           ))}
         </nav>
@@ -596,7 +674,53 @@ export default function EegErpApp({ userName }: { userName: string }) {
         </div>
       </aside>
       <section className="crm-main erp-main">
-        <header className="erp-header">
+        <header className="erp-topbar">
+          <button
+            type="button"
+            className="erp-sidebar-toggle"
+            onClick={() => setSidebarCollapsed((value) => !value)}
+            aria-label={sidebarCollapsed ? "Déployer le menu" : "Réduire le menu"}
+            aria-pressed={sidebarCollapsed}
+          >
+            ◫
+          </button>
+          <label className="erp-global-search">
+            <span>⌕</span>
+            <input
+              aria-label="Rechercher partout"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Rechercher partout — équipements, documents, tâches"
+            />
+          </label>
+          <div className={`tenant-switcher ${store.scope.mode}`}>
+            <span className="tenant-building">▥</span>
+            <div>
+              <small>{store.scope.mode === "network" ? "HUB CENTRAL" : "TENANT ACTIF"}</small>
+              <select
+                aria-label="Choisir le tenant actif"
+                value={tenantId || String(store.scope.activeCompanyId || "")}
+                onChange={(event) => changeTenant(event.target.value)}
+                disabled={loading}
+              >
+                {store.access.isSuperAdmin && <option value="">Réseau EEG</option>}
+                {store.tenantOptions.map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenant.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <b>
+              {store.scope.mode === "network"
+                ? `${store.tenantOptions.filter((tenant) => tenant.status === "client").length} CLIENT${store.tenantOptions.filter((tenant) => tenant.status === "client").length > 1 ? "S" : ""}`
+                : activeTenant?.category || activeTenant?.industry || "CLIENT"}
+            </b>
+          </div>
+          <NotificationCenter tenantId={store.scope.activeCompanyId} />
+          <span className="erp-avatar" title={userName}>{initials}</span>
+        </header>
+        <section className="erp-context-header">
           <div>
             <small>EXPLOIT ENGINEERING GROUP</small>
             <h1>{title}</h1>
@@ -606,24 +730,14 @@ export default function EegErpApp({ userName }: { userName: string }) {
               {pending ? ` · ${pending} à synchroniser` : ""}
             </span>
           </div>
-          <div className="erp-head-right">
-            <NotificationCenter />
-            <label className="erp-search">
-              ⌕
-              <input
-                aria-label="Rechercher"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher…"
-              />
-            </label>
+          <div className="erp-context-actions">
             {actions.map((a) => (
               <button key={a} className="primary" onClick={() => setModal(a)}>
                 + {config[a]?.submit || "Créer"}
               </button>
             ))}
           </div>
-        </header>
+        </section>
         {error && <div className="crm-error">{error}</div>}
         {!loading && tabs.length > 0 && (
           <ModuleNavbar
@@ -644,6 +758,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
             post={post}
             open={setModal}
             navigate={navigate}
+            selectTenant={(id) => changeTenant(String(id))}
             evidence={setFieldRecord}
             company={setCompanyRecord}
           />
@@ -752,6 +867,7 @@ function ModuleView({
   post,
   open,
   navigate,
+  selectTenant,
   evidence,
   company,
 }: {
@@ -762,12 +878,20 @@ function ModuleView({
   post: (p: Record<string, unknown>) => Promise<boolean>;
   open: (s: string) => void;
   navigate: (s: string) => void;
+  selectTenant: (id: number) => void;
   evidence: (row: Row) => void;
   company: (row: Row) => void;
 }) {
   if (module === "home") return <AppHome store={store} navigate={navigate} />;
   if (module === "dashboard")
-    return <Dashboard store={store} navigate={navigate} view={view} />;
+    return (
+      <Dashboard
+        store={store}
+        navigate={navigate}
+        selectTenant={selectTenant}
+        view={view}
+      />
+    );
   if (module === "crm")
     return (
       <Crm
@@ -916,23 +1040,28 @@ function AppHome({
     ],
     ["assistant", "EEG AI", "Assistant opérationnel", 0, "✦"],
   ];
+  const visibleCards =
+    store.scope.mode === "tenant"
+      ? cards.filter(([id]) => tenantModuleIds.has(id))
+      : cards;
   return (
     <>
       <section className="erp-welcome">
         <div>
           <small>EEG DIGITAL WORKSPACE</small>
           <h2>
-            Tous les métiers,
+            {store.scope.mode === "network" ? "Tout le réseau," : "Le tenant actif,"}
             <br />
-            <em>une seule plateforme.</em>
+            <em>un espace sans mélange.</em>
           </h2>
           <p>
-            Inspirée de la couverture fonctionnelle d’Axelor, conçue autour des
-            opérations réelles d’Exploit Engineering.
+            {store.scope.mode === "network"
+              ? "Pilotez vos clients actifs, les tâches à faire et les alertes depuis le hub EEG."
+              : "Accédez uniquement aux clients, équipements, documents et opérations de ce tenant."}
           </p>
         </div>
         <div className="erp-welcome-stat">
-          <b>{cards.reduce((s, c) => s + c[3], 0)}</b>
+          <b>{visibleCards.reduce((s, c) => s + c[3], 0)}</b>
           <span>enregistrements métier suivis</span>
           <button onClick={() => navigate("dashboard")}>
             Ouvrir le cockpit →
@@ -940,7 +1069,7 @@ function AppHome({
         </div>
       </section>
       <div className="app-grid">
-        {cards.map(([id, name, description, count, icon]) => (
+        {visibleCards.map(([id, name, description, count, icon]) => (
           <button onClick={() => navigate(id)} key={id}>
             <span className="app-icon">{icon}</span>
             <div>
@@ -958,12 +1087,22 @@ function AppHome({
 function Dashboard({
   store,
   navigate,
+  selectTenant,
   view,
 }: {
   store: Store;
   navigate: (s: string) => void;
+  selectTenant: (id: number) => void;
   view: string;
 }) {
+  if (store.scope.mode === "network" && store.access.isSuperAdmin)
+    return (
+      <NetworkDashboard
+        store={store}
+        navigate={navigate}
+        selectTenant={selectTenant}
+      />
+    );
   const pipeline = store.deals.reduce((s, d) => s + d.valueXof, 0),
     sales = store.salesOrders.reduce((s, r) => s + Number(r.totalXof || 0), 0),
     expenses = store.expenses.reduce((s, r) => s + Number(r.amountXof || 0), 0);
@@ -1097,6 +1236,194 @@ function Dashboard({
         </section>
       )}
     </>
+  );
+}
+
+function NetworkDashboard({
+  store,
+  navigate,
+  selectTenant,
+}: {
+  store: Store;
+  navigate: (module: string) => void;
+  selectTenant: (id: number) => void;
+}) {
+  const activeTenants = store.tenantOptions.filter(
+    (tenant) => tenant.status === "client",
+  );
+  const activeCompanyIds = new Set(activeTenants.map((tenant) => tenant.id));
+  const tenantFor = (companyId: unknown) =>
+    store.tenantOptions.find((tenant) => tenant.id === Number(companyId));
+  const projectCompany = new Map(
+    store.projects.map((project) => [project.id, project.companyId]),
+  );
+  const openInterventions = store.interventions.filter(
+    (row) => !["completed", "cancelled"].includes(String(row.status)),
+  );
+  const openTasks = store.tasks.filter((row) => row.status !== "done");
+  const maintenanceAlerts = store.assets.filter((row) =>
+    ["attention", "out_of_service"].includes(String(row.status)),
+  );
+  const priorities = [
+    ...maintenanceAlerts.map((row) => ({
+      id: `asset-${row.id}`,
+      label: String(row.name || "Équipement"),
+      detail:
+        row.status === "out_of_service"
+          ? "Équipement hors service"
+          : "Équipement à surveiller",
+      companyId: Number(row.companyId),
+      target: "maintenance",
+      tone: row.status === "out_of_service" ? "critical" : "warning",
+    })),
+    ...openInterventions
+      .filter((row) => ["critical", "high"].includes(String(row.priority)))
+      .map((row) => ({
+        id: `intervention-${row.id}`,
+        label: String(row.title || "Intervention"),
+        detail: `${label(row.priority)} · ${row.scheduledAt ? new Date(String(row.scheduledAt)).toLocaleDateString("fr-FR") : "à planifier"}`,
+        companyId: Number(row.companyId),
+        target: "field",
+        tone: row.priority === "critical" ? "critical" : "warning",
+      })),
+    ...openTasks
+      .filter(
+        (row) =>
+          row.status === "blocked" ||
+          Boolean(
+            row.dueDate &&
+              String(row.dueDate) < new Date().toISOString().slice(0, 10),
+          ),
+      )
+      .map((row) => ({
+        id: `task-${row.id}`,
+        label: String(row.title || "Tâche"),
+        detail: row.status === "blocked" ? "Tâche bloquée" : "Échéance dépassée",
+        companyId: Number(projectCompany.get(Number(row.projectId))),
+        target: "projects",
+        tone: "warning",
+      })),
+  ].slice(0, 8);
+  return (
+    <div className="network-overview">
+      <section className="network-hero">
+        <div>
+          <small>HUB CENTRAL EEG</small>
+          <h2>Vue consolidée du réseau client</h2>
+          <p>
+            Les indicateurs sont agrégés pour le pilotage EEG. Sélectionnez un
+            tenant pour entrer dans son environnement strictement isolé.
+          </p>
+        </div>
+        <span>Isolation active · {store.tenantOptions.length} espaces séparés</span>
+      </section>
+      <div className="network-kpis">
+        <Kpi
+          label="Clients actifs"
+          value={String(activeTenants.length)}
+          note={`${Math.max(0, store.companies.length - activeTenants.length)} comptes en portefeuille`}
+        />
+        <Kpi
+          label="Équipements suivis"
+          value={String(
+            store.assets.filter((row) =>
+              activeCompanyIds.has(Number(row.companyId)),
+            ).length,
+          )}
+          note={`${maintenanceAlerts.length} point(s) d’attention`}
+        />
+        <Kpi
+          label="Travail à exécuter"
+          value={String(openInterventions.length + openTasks.length)}
+          note={`${openInterventions.length} interventions · ${openTasks.length} tâches`}
+        />
+        <Kpi
+          label="Priorités réseau"
+          value={String(priorities.length)}
+          note="Critiques, retards et actifs indisponibles"
+        />
+      </div>
+      <div className="network-main-grid">
+        <section className="erp-panel tenant-network-panel">
+          <div className="erp-panel-head">
+            <div>
+              <small>TENANTS ACTIFS</small>
+              <h2>Clients pilotés par EEG</h2>
+              <p>Chaque carte ouvre un périmètre de données indépendant.</p>
+            </div>
+          </div>
+          <div className="tenant-card-grid">
+            {activeTenants.map((tenant) => {
+              const assets = store.assets.filter(
+                (row) => Number(row.companyId) === tenant.id,
+              );
+              const interventions = openInterventions.filter(
+                (row) => Number(row.companyId) === tenant.id,
+              );
+              const projects = store.projects.filter(
+                (row) => Number(row.companyId) === tenant.id,
+              );
+              return (
+                <button
+                  key={tenant.id}
+                  type="button"
+                  className="tenant-card"
+                  onClick={() => selectTenant(tenant.id)}
+                >
+                  <span className="tenant-card-icon">▥</span>
+                  <div>
+                    <small>{tenant.category || tenant.industry || "CLIENT EEG"}</small>
+                    <h3>{tenant.name}</h3>
+                    <p>{assets.length} actifs · {projects.length} projets</p>
+                  </div>
+                  <b>{interventions.length}<small>à faire</small></b>
+                  <i>Ouvrir →</i>
+                </button>
+              );
+            })}
+            {!activeTenants.length && (
+              <div className="network-empty">Aucun tenant client actif.</div>
+            )}
+          </div>
+        </section>
+        <section className="erp-panel network-priorities">
+          <div className="erp-panel-head">
+            <div>
+              <small>À TRAITER</small>
+              <h2>Priorités du réseau</h2>
+            </div>
+          </div>
+          <div>
+            {priorities.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.companyId) selectTenant(item.companyId);
+                  navigate(item.target);
+                }}
+              >
+                <span className={`priority-dot ${item.tone}`} />
+                <div>
+                  <b>{item.label}</b>
+                  <small>{tenantFor(item.companyId)?.name || "Réseau EEG"} · {item.detail}</small>
+                </div>
+                <i>→</i>
+              </button>
+            ))}
+            {!priorities.length && (
+              <div className="network-empty">Aucune priorité critique détectée.</div>
+            )}
+          </div>
+        </section>
+      </div>
+      <section className="network-shortcuts" aria-label="Fonctions majeures">
+        <button onClick={() => navigate("maintenance")}><span>⚙</span><b>Équipements</b><small>Parc, contrôles et maintenance</small></button>
+        <button onClick={() => navigate("field")}><span>⌖</span><b>Interventions</b><small>Planning et opérations terrain</small></button>
+        <button onClick={() => navigate("crm")}><span>◇</span><b>Clients</b><small>Comptes, sites et contacts</small></button>
+        <button onClick={() => navigate("projects")}><span>◫</span><b>Tâches</b><small>Projets, échéances et responsabilités</small></button>
+      </section>
+    </div>
   );
 }
 
@@ -1825,7 +2152,15 @@ function Maintenance({
   view: string;
   open: () => void;
 }) {
-  return <AssetManagement store={store} query={query} view={view} open={open} />;
+  return (
+    <AssetManagement
+      store={store}
+      query={query}
+      view={view}
+      open={open}
+      tenantCompanyId={store.scope.activeCompanyId}
+    />
+  );
 }
 
 function Production({
@@ -2729,14 +3064,18 @@ function DataHub({
   );
 }
 
-function NotificationCenter() {
+function NotificationCenter({ tenantId }: { tenantId: number | null }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Row[]>([]);
   const [unread, setUnread] = useState(0);
   const last = useRef(0);
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/erp/notifications");
+      const params = new URLSearchParams();
+      if (tenantId) params.set("tenantId", String(tenantId));
+      const r = await fetch(
+        `/api/erp/notifications${params.size ? `?${params}` : ""}`,
+      );
       const b = await r.json();
       if (!r.ok) return;
       const rows = (b.notifications || []) as Row[];
@@ -2756,7 +3095,7 @@ function NotificationCenter() {
         });
       last.current = Math.max(last.current, Number(rows[0]?.id || 0));
     } catch {}
-  }, []);
+  }, [tenantId]);
   useEffect(() => {
     const initial = setTimeout(() => void load(), 0);
     const timer = setInterval(load, 30000);
@@ -2774,7 +3113,10 @@ function NotificationCenter() {
     await fetch("/api/erp/notifications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(id ? { id } : { all: true }),
+      body: JSON.stringify({
+        ...(id ? { id } : { all: true }),
+        tenantScopeId: tenantId,
+      }),
     });
     await load();
   }
@@ -4249,7 +4591,12 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       action: "createExpense",
       submit: "Dépense",
       fields: [
-        select("projectId", "Projet", projects),
+        select(
+          "projectId",
+          "Projet",
+          projects,
+          s.scope.mode === "tenant",
+        ),
         select("supplierId", "Fournisseur", suppliers),
         select("category", "Catégorie", [
           ["Achats", "Achats"],
@@ -4359,7 +4706,12 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       action: "createQualityRecord",
       submit: "Contrôle",
       fields: [
-        select("projectId", "Projet", projects),
+        select(
+          "projectId",
+          "Projet",
+          projects,
+          s.scope.mode === "tenant",
+        ),
         select("recordType", "Type", [
           ["inspection", "Inspection"],
           ["non-conformity", "Non-conformité"],
@@ -4382,7 +4734,12 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       action: "createHseEvent",
       submit: "Événement HSE",
       fields: [
-        select("projectId", "Projet", projects),
+        select(
+          "projectId",
+          "Projet",
+          projects,
+          s.scope.mode === "tenant",
+        ),
         select("eventType", "Type", [
           ["inspection", "Inspection"],
           ["audit", "Audit"],

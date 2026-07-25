@@ -132,6 +132,7 @@ async function notifySchedule(
     await db
       .insert(notifications)
       .values({
+        companyId: asset.companyId,
         userEmail: email,
         title:
           priority === "critical"
