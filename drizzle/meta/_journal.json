@@ -120,6 +120,13 @@
       "when": 1784970000000,
       "tag": "0016_procurement_external_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1784973600000,
+      "tag": "0017_procurement_evaluation_workbook",
+      "breakpoints": true
     }
   ]
 }

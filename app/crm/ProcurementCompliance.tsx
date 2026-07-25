@@ -87,6 +87,8 @@ const labels: Record<string, string> = {
   valid: "Valide",
   archived: "Archivée",
   expired: "Échue",
+  draft: "Brouillon",
+  final: "Finalisé",
 };
 
 const display = (value: unknown) =>
@@ -101,6 +103,29 @@ const scoreTone = (value: unknown) => {
   const number = Number(value) || 0;
   return number >= 80 ? "good" : number >= 60 ? "watch" : "risk";
 };
+const score = (value: unknown) =>
+  new Intl.NumberFormat("fr-FR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+const caetanoRubric = [
+  "1 · Compréhension de la mission > Compréhension du contexte|3",
+  "1 · Compréhension de la mission > Compréhension des objectifs de la mission|9",
+  "1 · Compréhension de la mission > Compréhension des enjeux de la mission|4",
+  "1 · Compréhension de la mission > Reformulation de la mission|2",
+  "1 · Compréhension de la mission > Engagements proposés|5",
+  "2 · Méthodologie proposée > Table des matières de l’offre|1",
+  "2 · Méthodologie proposée > Contenu et démarche méthodologique|10",
+  "2 · Méthodologie proposée > Méthodes, outils et techniques|8",
+  "2 · Méthodologie proposée > Chronologie des activités|4",
+  "2 · Méthodologie proposée > Prise en compte des contraintes|3",
+  "2 · Méthodologie proposée > Supports et livrables|5",
+  "2 · Méthodologie proposée > Contrôle qualité des résultats|3",
+  "2 · Méthodologie proposée > Pilotage et coordination|3",
+  "3 · Équipe et références > Qualifications de l’équipe|10",
+  "3 · Équipe et références > Expérience de l’équipe|10",
+  "3 · Équipe et références > Missions similaires réalisées|20",
+].join("\n");
 
 export default function ProcurementCompliance({
   view,
@@ -523,6 +548,14 @@ function Consultations({
             <input name="title" required placeholder="Acquisition ou prestation recherchée" />
           </label>
           <label className="wide">
+            Objectif de l’évaluation
+            <textarea
+              name="evaluationObjective"
+              required
+              placeholder="Comparer objectivement les offres techniques et financières afin de recommander l’offre la plus avantageuse."
+            />
+          </label>
+          <label className="wide">
             Périmètre
             <textarea name="scope" required placeholder="Sites, quantités, livrables, exclusions…" />
           </label>
@@ -539,20 +572,32 @@ function Consultations({
             <input name="submissionDeadline" type="date" required />
           </label>
           <label className="wide">
-            Critères techniques
+            Résumé de la procédure
             <textarea
-              name="technicalCriteria"
-              defaultValue={"Adéquation technique|40\nMéthodologie et délai|35\nRéférences et compétences|25"}
+              name="procedureSummary"
+              placeholder="Consultation, réception des offres, notation indépendante, consolidation puis recommandation provisoire."
             />
-            <small>Une ligne par critère : libellé|poids interne</small>
           </label>
           <label className="wide">
-            Critères financiers
+            Grille technique /100
             <textarea
-              name="financialCriteria"
-              defaultValue={"Prix total|80\nConditions de paiement|20"}
+              name="technicalCriteria"
+              defaultValue={caetanoRubric}
+              rows={14}
             />
+            <small>
+              Une ligne par critère : rubrique &gt; critère|barème. Le total
+              doit être égal à 100 points.
+            </small>
           </label>
+          <div className="proc-model-note wide">
+            <b>Note financière automatique</b>
+            <span>
+              L’offre corrigée la moins-disante obtient 100/100. Les autres
+              notes sont calculées par : montant le plus bas ÷ montant de
+              l’offre × 100, puis pondérées à 30 %.
+            </span>
+          </div>
         </CardForm>
       </div>
       <ConsultationRegister data={data} />
@@ -587,6 +632,13 @@ function ConsultationRegister({ data }: { data: ProcurementData }) {
               const bidCount = data.bids.filter(
                 (item) => item.consultationId === row.id,
               ).length;
+              const technicalCriteria = criteria.filter(
+                (item) => item.axis === "technical",
+              );
+              const totalPoints = technicalCriteria.reduce(
+                (total, item) => total + Number(item.weight || 0),
+                0,
+              );
               return (
                 <tr key={row.id}>
                   <td><b>{row.reference}</b><small>{row.method}</small></td>
@@ -594,9 +646,14 @@ function ConsultationRegister({ data }: { data: ProcurementData }) {
                   <td><b>{row.technicalWeight}% / {row.financialWeight}%</b><small>{row.requiredEvaluatorCount} évaluateurs</small></td>
                   <td>
                     <div className="proc-tags">
-                      {criteria.slice(0, 4).map((item) => (
-                        <span key={item.id}>{item.label} · {item.weight}%</span>
+                      {technicalCriteria.slice(0, 3).map((item) => (
+                        <span key={item.id}>
+                          {item.category} · {item.label} · {item.weight} pts
+                        </span>
                       ))}
+                      <b>
+                        {technicalCriteria.length} critères · {totalPoints}/100
+                      </b>
                     </div>
                   </td>
                   <td><b>{bidCount}</b></td>
@@ -629,15 +686,74 @@ function Evaluations({
   const [selectedBidId, setSelectedBidId] = useState(
     String(data.bids[0]?.id || ""),
   );
-  const selectedBid = byId(data.bids, selectedBidId);
+  const [scoreValues, setScoreValues] = useState<Record<number, number>>({});
+  const [reportConsultationId, setReportConsultationId] = useState(
+    String(data.consultations[0]?.id || ""),
+  );
+  const effectiveBidId = data.bids.some(
+    (row) => String(row.id) === selectedBidId,
+  )
+    ? selectedBidId
+    : String(data.bids[0]?.id || "");
+  const effectiveReportConsultationId = data.consultations.some(
+    (row) => String(row.id) === reportConsultationId,
+  )
+    ? reportConsultationId
+    : String(data.consultations[0]?.id || "");
+  const selectedBid = byId(data.bids, effectiveBidId);
   const selectedConsultation = selectedBid
     ? byId(data.consultations, selectedBid.consultationId)
     : null;
   const selectedCriteria = selectedConsultation
     ? data.criteria.filter(
-        (row) => row.consultationId === selectedConsultation.id,
+        (row) =>
+          row.consultationId === selectedConsultation.id &&
+          row.axis === "technical",
       )
     : [];
+  const groupedCriteria = selectedCriteria.reduce<Record<string, Row[]>>(
+    (groups, criterion) => {
+      const category = String(criterion.category || "Critères techniques");
+      groups[category] = [...(groups[category] || []), criterion];
+      return groups;
+    },
+    {},
+  );
+  const rawTechnicalTotal = selectedCriteria.reduce(
+    (total, criterion) => total + Number(scoreValues[criterion.id] || 0),
+    0,
+  );
+  const technicalMaximum = selectedCriteria.reduce(
+    (total, criterion) => total + Number(criterion.weight || 0),
+    0,
+  );
+  const technicalNormalized = technicalMaximum
+    ? (rawTechnicalTotal / technicalMaximum) * 100
+    : 0;
+  const sameConsultationBids = selectedConsultation
+    ? data.bids.filter(
+        (bid) => bid.consultationId === selectedConsultation.id,
+      )
+    : [];
+  const positiveAmounts = sameConsultationBids
+    .map((bid) => Number(bid.amountXof))
+    .filter((amount) => amount > 0);
+  const lowestAmount = positiveAmounts.length
+    ? Math.min(...positiveAmounts)
+    : 0;
+  const financialNormalized =
+    lowestAmount && Number(selectedBid?.amountXof)
+      ? (lowestAmount / Number(selectedBid?.amountXof)) * 100
+      : 0;
+  const projectedFinal = selectedConsultation
+    ? (technicalNormalized * Number(selectedConsultation.technicalWeight)) /
+        100 +
+      (financialNormalized * Number(selectedConsultation.financialWeight)) / 100
+    : 0;
+  const selectedReport = byId(
+    data.consultations,
+    effectiveReportConsultationId,
+  );
   return (
     <>
       <div className="proc-two">
@@ -683,16 +799,17 @@ function Evaluations({
             );
             const scores = selectedCriteria.map((criterion) => ({
               criterionId: criterion.id,
-              score: values[`score_${criterion.id}`],
+              score: scoreValues[criterion.id],
               comment: values[`comment_${criterion.id}`],
             }));
-            await post({
+            const result = await post({
               action: "scoreBid",
               bidId: selectedBid.id,
               scores,
               recommendation: values.recommendation,
               comment: values.comment,
             });
+            if (result) setScoreValues({});
           }}
         >
           <header>
@@ -703,8 +820,11 @@ function Evaluations({
             <label className="wide">
               Offre à évaluer
               <select
-                value={selectedBidId}
-                onChange={(event) => setSelectedBidId(event.target.value)}
+                value={effectiveBidId}
+                onChange={(event) => {
+                  setSelectedBidId(event.target.value);
+                  setScoreValues({});
+                }}
                 required
               >
                 <option value="">Sélectionner…</option>
@@ -715,28 +835,89 @@ function Evaluations({
                       {byId(data.consultations, row.consultationId)?.reference} ·{" "}
                       {byId(data.suppliers, row.supplierId)?.name}
                     </option>
-                  ))}
+                ))}
               </select>
             </label>
-            {selectedCriteria.map((criterion) => (
-              <div className="proc-criterion-input wide" key={criterion.id}>
-                <label>
-                  {criterion.label} · {display(criterion.axis)} · {criterion.weight}%
-                  <input
-                    name={`score_${criterion.id}`}
-                    type="number"
-                    min="0"
-                    max="100"
-                    required
-                    placeholder="0–100"
-                  />
-                </label>
-                <label>
-                  Observation
-                  <input name={`comment_${criterion.id}`} />
-                </label>
+            {Object.entries(groupedCriteria).map(([category, criteria]) => {
+              const sectionMaximum = criteria.reduce(
+                (total, criterion) => total + Number(criterion.weight || 0),
+                0,
+              );
+              const sectionScore = criteria.reduce(
+                (total, criterion) =>
+                  total + Number(scoreValues[criterion.id] || 0),
+                0,
+              );
+              return (
+                <section className="proc-rubric-section wide" key={category}>
+                  <header>
+                    <div>
+                      <small>RUBRIQUE</small>
+                      <h4>{category}</h4>
+                    </div>
+                    <strong>
+                      {score(sectionScore)} / {score(sectionMaximum)}
+                    </strong>
+                  </header>
+                  {criteria.map((criterion) => (
+                    <div className="proc-criterion-input" key={criterion.id}>
+                      <label>
+                        {criterion.label}
+                        <span>Barème : {criterion.weight} points</span>
+                        <input
+                          name={`score_${criterion.id}`}
+                          type="number"
+                          min="0"
+                          max={Number(criterion.weight)}
+                          step="0.5"
+                          required
+                          placeholder={`0–${criterion.weight}`}
+                          value={scoreValues[criterion.id] ?? ""}
+                          onChange={(event) =>
+                            setScoreValues((current) => ({
+                              ...current,
+                              [criterion.id]: Math.min(
+                                Number(criterion.weight),
+                                Math.max(0, Number(event.target.value)),
+                              ),
+                            }))
+                          }
+                        />
+                      </label>
+                      <label>
+                        Observation
+                        <input
+                          name={`comment_${criterion.id}`}
+                          placeholder="Justification du point attribué"
+                        />
+                      </label>
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
+            {!!selectedCriteria.length && (
+              <div className="proc-live-score wide">
+                <article>
+                  <small>Note technique saisie</small>
+                  <b>
+                    {score(rawTechnicalTotal)} / {score(technicalMaximum)}
+                  </b>
+                </article>
+                <article>
+                  <small>Technique normalisée</small>
+                  <b>{score(technicalNormalized)} / 100</b>
+                </article>
+                <article>
+                  <small>Financier automatique</small>
+                  <b>{score(financialNormalized)} / 100</b>
+                </article>
+                <article>
+                  <small>Total individuel projeté</small>
+                  <b>{score(projectedFinal)} / 100</b>
+                </article>
               </div>
-            ))}
+            )}
             <label>
               Recommandation
               <select name="recommendation" defaultValue="qualified">
@@ -757,12 +938,29 @@ function Evaluations({
       </div>
       <section className="proc-register">
         <header>
-          <div><small>COMPILATION AUTOMATIQUE</small><h3>Classement des offres</h3></div>
-          <span>70 % technique · 30 % financier par défaut</span>
+          <div>
+            <small>COMPILATION AUTOMATIQUE</small>
+            <h3>Classement des offres</h3>
+          </div>
+          <span>
+            Meilleure moyenne technique = 100 · Prix le plus bas = 100
+          </span>
         </header>
         <div className="proc-bid-grid">
           {data.bids.map((bid) => {
             const consultation = byId(data.consultations, bid.consultationId);
+            const comparisonBids = data.bids.filter(
+              (item) => item.consultationId === bid.consultationId,
+            );
+            const bestTechnical = Math.max(
+              0,
+              ...comparisonBids.map(
+                (item) => Number(item.technicalAverage) || 0,
+              ),
+            );
+            const normalizedTechnical = bestTechnical
+              ? (Number(bid.technicalAverage) / bestTechnical) * 100
+              : 0;
             const ready =
               Number(bid.evaluationCount) >=
               Number(consultation?.requiredEvaluatorCount);
@@ -779,10 +977,40 @@ function Evaluations({
                 </header>
                 <p>{money(bid.amountXof)} · offre {bid.offerReference || "sans référence"}</p>
                 <div className="proc-score-bars">
-                  <span>Technique <b>{bid.technicalAverage}</b></span>
-                  <i><em style={{ width: `${Number(bid.technicalAverage)}%` }} /></i>
-                  <span>Financier <b>{bid.financialAverage}</b></span>
-                  <i><em style={{ width: `${Number(bid.financialAverage)}%` }} /></i>
+                  <span>
+                    Moyenne technique <b>{score(bid.technicalAverage)}</b>
+                  </span>
+                  <i>
+                    <em
+                      style={{
+                        width: `${Math.min(100, Number(bid.technicalAverage))}%`,
+                      }}
+                    />
+                  </i>
+                  <span>
+                    Technique normalisée{" "}
+                    <b>{score(normalizedTechnical)}</b>
+                  </span>
+                  <i>
+                    <em
+                      style={{
+                        width: `${Math.min(100, normalizedTechnical)}%`,
+                      }}
+                    />
+                  </i>
+                  <span>
+                    Financier <b>{score(bid.financialAverage)}</b>
+                  </span>
+                  <i>
+                    <em
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Number(bid.financialAverage),
+                        )}%`,
+                      }}
+                    />
+                  </i>
                 </div>
                 <footer>
                   <State value={bid.status} />
@@ -816,6 +1044,82 @@ function Evaluations({
           })}
           {!data.bids.length && <p className="empty">Aucune offre à évaluer.</p>}
         </div>
+      </section>
+      <section className="proc-report-builder">
+        <header>
+          <div>
+            <small>PROCÈS-VERBAL</small>
+            <h3>Clôturer l’évaluation et générer le PV</h3>
+          </div>
+          {selectedReport && <State value={selectedReport.reportStatus} />}
+        </header>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const values = Object.fromEntries(
+              new FormData(event.currentTarget).entries(),
+            );
+            await post({ action: "finalizeEvaluationReport", ...values });
+          }}
+        >
+          <label>
+            Consultation
+            <select
+              name="consultationId"
+              value={effectiveReportConsultationId}
+              onChange={(event) =>
+                setReportConsultationId(event.target.value)
+              }
+              required
+            >
+              <option value="">Sélectionner…</option>
+              {data.consultations.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.reference} · {row.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="wide">
+            Aspects saillants de l’analyse
+            <textarea
+              name="evaluationHighlights"
+              placeholder="Forces, écarts et éléments différenciants observés par le comité."
+            />
+          </label>
+          <label className="wide">
+            Points de clarification
+            <textarea
+              name="clarificationPoints"
+              placeholder="Questions posées, réponses reçues et réserves éventuelles."
+            />
+          </label>
+          <label className="wide">
+            Recommandation provisoire
+            <textarea
+              name="provisionalRecommendation"
+              placeholder="Laisser vide pour proposer automatiquement l’offre classée première."
+            />
+          </label>
+          <div className="proc-report-actions wide">
+            <button disabled={disabled || !effectiveReportConsultationId}>
+              Finaliser le PV
+            </button>
+            {selectedReport?.reportStatus === "final" && (
+              <a
+                href={`/api/erp/procurement/reports/${selectedReport.id}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Ouvrir le PV imprimable
+              </a>
+            )}
+          </div>
+        </form>
+        <p>
+          Le PV reprend la grille complète, les notes de chaque évaluateur, les
+          sous-totaux, la synthèse 70/30, le classement et les visas numériques.
+        </p>
       </section>
     </>
   );

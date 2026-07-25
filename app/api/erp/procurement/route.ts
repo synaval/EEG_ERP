@@ -65,6 +65,7 @@ async function audit(
 }
 
 type CriterionDraft = {
+  category: string;
   label: string;
   description: string;
   weight: number;
@@ -77,11 +78,19 @@ function parseCriteria(value: unknown, defaults: string[]): CriterionDraft[] {
     .filter(Boolean);
   const source = rows.length ? rows : defaults;
   const parsed = source.map((entry) => {
-    const [label, weightText, ...description] = entry
+    const [criterionText, weightText, ...description] = entry
       .split("|")
       .map((part) => part.trim());
+    const [categoryText, ...labelParts] = criterionText.split(">");
+    const hasCategory = labelParts.length > 0;
     return {
-      label: clean(label, 180),
+      category: hasCategory
+        ? clean(categoryText, 180)
+        : "Critères techniques",
+      label: clean(
+        hasCategory ? labelParts.join(">").trim() : categoryText,
+        180,
+      ),
       description: clean(description.join(" — "), 400),
       weight: Math.min(100, integer(weightText)),
     };
@@ -94,28 +103,89 @@ function parseCriteria(value: unknown, defaults: string[]): CriterionDraft[] {
       weight: index === parsed.length - 1 ? 100 - base * index : base,
     }));
   }
-  let allocated = 0;
-  return parsed.map((item, index) => {
-    const normalized =
-      index === parsed.length - 1
-        ? 100 - allocated
-        : Math.round((item.weight / explicitTotal) * 100);
-    allocated += normalized;
-    return { ...item, weight: Math.max(0, normalized) };
-  });
+  return parsed;
 }
 
-function axisScore(
-  rows: Array<typeof procurementCriteria.$inferSelect>,
-  values: Map<number, number>,
+async function refreshRanking(
+  db: ReturnType<typeof getDb>,
+  companyId: number,
+  consultationId: number,
 ) {
-  const totalWeight = rows.reduce((sum, row) => sum + row.weight, 0);
-  if (!rows.length || !totalWeight) return 0;
-  return Math.round(
-    rows.reduce(
-      (sum, row) => sum + (values.get(row.id) ?? 0) * row.weight,
-      0,
-    ) / totalWeight,
+  const [consultation] = await db
+    .select()
+    .from(procurementConsultations)
+    .where(
+      and(
+        eq(procurementConsultations.id, consultationId),
+        eq(procurementConsultations.companyId, companyId),
+      ),
+    )
+    .limit(1);
+  if (!consultation) return;
+  const bidRows = await db
+    .select()
+    .from(procurementBids)
+    .where(eq(procurementBids.consultationId, consultationId));
+  const evaluationRows = await db
+    .select()
+    .from(procurementEvaluations)
+    .where(eq(procurementEvaluations.consultationId, consultationId));
+  const summaries = bidRows.map((bid) => {
+    const evaluations = evaluationRows.filter(
+      (evaluation) => evaluation.bidId === bid.id,
+    );
+    return {
+      bid,
+      evaluationCount: evaluations.length,
+      technicalAverage: evaluations.length
+        ? Math.round(
+            (evaluations.reduce(
+              (sum, evaluation) => sum + evaluation.technicalScore,
+              0,
+            ) /
+              evaluations.length) *
+              100,
+          ) / 100
+        : 0,
+    };
+  });
+  const maxTechnical = Math.max(
+    0,
+    ...summaries.map((entry) => entry.technicalAverage),
+  );
+  const positiveAmounts = bidRows
+    .map((bid) => bid.amountXof)
+    .filter((amount) => amount > 0);
+  const lowestAmount = positiveAmounts.length
+    ? Math.min(...positiveAmounts)
+    : 0;
+  await Promise.all(
+    summaries.map(({ bid, evaluationCount, technicalAverage }) => {
+      const technicalNormalized = maxTechnical
+        ? Math.round((technicalAverage / maxTechnical) * 10_000) / 100
+        : 0;
+      const financialNormalized =
+        lowestAmount && bid.amountXof
+          ? Math.round((lowestAmount / bid.amountXof) * 10_000) / 100
+          : 0;
+      const weightedScore = evaluationCount
+        ? Math.round(
+            (technicalNormalized * consultation.technicalWeight +
+              financialNormalized * consultation.financialWeight) *
+              100,
+          ) / 10_000
+        : 0;
+      return db
+        .update(procurementBids)
+        .set({
+          status: evaluationCount ? "evaluating" : bid.status,
+          technicalAverage,
+          financialAverage: financialNormalized,
+          weightedScore,
+          evaluationCount,
+        })
+        .where(eq(procurementBids.id, bid.id));
+    }),
   );
 }
 
@@ -226,7 +296,11 @@ export async function POST(request: Request) {
   }
   const action = clean(payload.action, 80);
   const evaluateActions = new Set(["scoreBid", "reviewSupplier"]);
-  const approveActions = new Set(["savePolicy", "awardBid"]);
+  const approveActions = new Set([
+    "savePolicy",
+    "awardBid",
+    "finalizeEvaluationReport",
+  ]);
   const permission = approveActions.has(action)
     ? "purchases.approve"
     : evaluateActions.has(action)
@@ -321,34 +395,52 @@ export async function POST(request: Request) {
         requiredEvaluatorCount,
         status: "open",
         submissionDeadline: clean(payload.submissionDeadline, 20),
+        evaluationObjective: clean(payload.evaluationObjective, 2_000),
+        procedureSummary:
+          clean(payload.procedureSummary, 2_000) ||
+          "Établissement du cahier des charges\nTransmission aux prestataires consultés\nSuivi et clarification des points d’incompréhension\nRéception et évaluation indépendante des offres",
         createdBy: actor,
       })
       .returning();
     const technical = parseCriteria(payload.technicalCriteria, [
-      "Adéquation technique",
-      "Méthodologie et délai",
-      "Références et compétences",
+      "1. Compréhension globale de la demande > Compréhension du contexte|3",
+      "1. Compréhension globale de la demande > Compréhension des objectifs|9",
+      "1. Compréhension globale de la demande > Perception des enjeux et contraintes|4",
+      "1. Compréhension globale de la demande > Reformulation du besoin|2",
+      "1. Compréhension globale de la demande > Engagements et attestations requis|5",
+      "2. Démarche proposée > Tableau synoptique|1",
+      "2. Démarche proposée > Contenu clé|10",
+      "2. Démarche proposée > Pertinence des méthodes|8",
+      "2. Démarche proposée > Déroulement et chronogramme|4",
+      "2. Démarche proposée > Respect des contraintes du cahier des charges|3",
+      "2. Démarche proposée > Qualité des supports et outils|5",
+      "2. Démarche proposée > Processus d’évaluation et de contrôle|3",
+      "2. Démarche proposée > Pilotage, suivi et organisation|3",
+      "3. Équipe proposée > Profil et qualification|10",
+      "3. Équipe proposée > Expérience professionnelle|10",
+      "3. Équipe proposée > Missions similaires|20",
     ]);
-    const financial = parseCriteria(payload.financialCriteria, [
-      "Prix total",
-      "Conditions de paiement",
-    ]);
-    await db.insert(procurementCriteria).values([
-      ...technical.map((criterion, index) => ({
+    const technicalTotal = technical.reduce(
+      (sum, criterion) => sum + criterion.weight,
+      0,
+    );
+    if (technicalTotal !== 100) {
+      await db
+        .delete(procurementConsultations)
+        .where(eq(procurementConsultations.id, consultation.id));
+      return error(
+        `Le barème technique doit totaliser 100 points (total actuel : ${technicalTotal})`,
+      );
+    }
+    await db.insert(procurementCriteria).values(
+      technical.map((criterion, index) => ({
         companyId,
         consultationId: consultation.id,
         axis: "technical",
         ...criterion,
         sortOrder: index,
       })),
-      ...financial.map((criterion, index) => ({
-        companyId,
-        consultationId: consultation.id,
-        axis: "financial",
-        ...criterion,
-        sortOrder: technical.length + index,
-      })),
-    ]);
+    );
     await audit(companyId, "procurement.consultation_created", actor, {
       consultationId: consultation.id,
       reference: consultation.reference,
@@ -405,6 +497,7 @@ export async function POST(request: Request) {
       .update(procurementConsultations)
       .set({ status: "evaluation" })
       .where(eq(procurementConsultations.id, consultationId));
+    await refreshRanking(db, companyId, consultationId);
     await audit(companyId, "procurement.bid_submitted", actor, {
       bidId: bid.id,
       consultationId,
@@ -434,7 +527,8 @@ export async function POST(request: Request) {
     if (!consultation || consultation.status === "awarded") {
       return error("Cette consultation n’est plus évaluable");
     }
-    const criteria = await db
+    const criteria = (
+      await db
       .select()
       .from(procurementCriteria)
       .where(
@@ -442,27 +536,51 @@ export async function POST(request: Request) {
           eq(procurementCriteria.consultationId, consultation.id),
           eq(procurementCriteria.companyId, companyId),
         ),
-      );
+      )
+    ).filter((criterion) => criterion.axis === "technical");
     const submitted = Array.isArray(payload.scores)
       ? (payload.scores as Array<Record<string, unknown>>)
       : [];
-    const values = new Map(
-      submitted.map((entry) => [
-        Number(entry.criterionId),
-        score(entry.score),
-      ]),
-    );
+    const values = new Map<number, number>();
+    criteria.forEach((criterion) => {
+      const submittedScore = submitted.find(
+        (entry) => Number(entry.criterionId) === criterion.id,
+      );
+      if (submittedScore) {
+        values.set(
+          criterion.id,
+          Math.min(criterion.weight, integer(submittedScore.score)),
+        );
+      }
+    });
     if (criteria.some((criterion) => criterion.required && !values.has(criterion.id))) {
       return error("Tous les critères obligatoires doivent être notés");
     }
-    const technicalScore = axisScore(
-      criteria.filter((criterion) => criterion.axis === "technical"),
-      values,
+    const maximumTechnicalScore = criteria.reduce(
+      (sum, criterion) => sum + criterion.weight,
+      0,
     );
-    const financialScore = axisScore(
-      criteria.filter((criterion) => criterion.axis === "financial"),
-      values,
+    const rawTechnicalScore = criteria.reduce(
+      (sum, criterion) => sum + (values.get(criterion.id) ?? 0),
+      0,
     );
+    const technicalScore = maximumTechnicalScore
+      ? Math.round((rawTechnicalScore / maximumTechnicalScore) * 100)
+      : 0;
+    const consultationBids = await db
+      .select()
+      .from(procurementBids)
+      .where(eq(procurementBids.consultationId, consultation.id));
+    const positiveAmounts = consultationBids
+      .map((entry) => entry.amountXof)
+      .filter((amount) => amount > 0);
+    const lowestAmount = positiveAmounts.length
+      ? Math.min(...positiveAmounts)
+      : 0;
+    const financialScore =
+      lowestAmount && bid.amountXof
+        ? Math.round((lowestAmount / bid.amountXof) * 100)
+        : 0;
     const weightedScore = Math.round(
       (technicalScore * consultation.technicalWeight +
         financialScore * consultation.financialWeight) /
@@ -541,25 +659,7 @@ export async function POST(request: Request) {
         }),
       );
     }
-    const evaluations = await db
-      .select()
-      .from(procurementEvaluations)
-      .where(eq(procurementEvaluations.bidId, bidId));
-    const average = (key: "technicalScore" | "financialScore" | "weightedScore") =>
-      Math.round(
-        evaluations.reduce((sum, row) => sum + row[key], 0) /
-          Math.max(1, evaluations.length),
-      );
-    await db
-      .update(procurementBids)
-      .set({
-        status: "evaluating",
-        technicalAverage: average("technicalScore"),
-        financialAverage: average("financialScore"),
-        weightedScore: average("weightedScore"),
-        evaluationCount: evaluations.length,
-      })
-      .where(eq(procurementBids.id, bidId));
+    await refreshRanking(db, companyId, consultation.id);
     await audit(companyId, "procurement.bid_evaluated", actor, {
       bidId,
       evaluationId,
@@ -568,9 +668,73 @@ export async function POST(request: Request) {
     return Response.json({
       ok: true,
       evaluationId,
+      rawTechnicalScore,
       technicalScore,
       financialScore,
       weightedScore,
+    });
+  }
+
+  if (action === "finalizeEvaluationReport") {
+    const consultationId = Number(payload.consultationId);
+    const [consultation] = await db
+      .select()
+      .from(procurementConsultations)
+      .where(
+        and(
+          eq(procurementConsultations.id, consultationId),
+          eq(procurementConsultations.companyId, companyId),
+        ),
+      )
+      .limit(1);
+    if (!consultation) return error("Consultation hors de votre périmètre", 404);
+    await refreshRanking(db, companyId, consultationId);
+    const rankedBids = (
+      await db
+        .select()
+        .from(procurementBids)
+        .where(eq(procurementBids.consultationId, consultationId))
+    ).sort((left, right) => right.weightedScore - left.weightedScore);
+    if (!rankedBids.length) return error("Aucune offre n’a été enregistrée");
+    const incomplete = rankedBids.filter(
+      (bid) => bid.evaluationCount < consultation.requiredEvaluatorCount,
+    );
+    if (incomplete.length) {
+      return error(
+        `Le PV ne peut être finalisé qu’après ${consultation.requiredEvaluatorCount} évaluations indépendantes par offre`,
+      );
+    }
+    const recommendedBid = rankedBids[0];
+    const [recommendedSupplier] = await db
+      .select()
+      .from(suppliers)
+      .where(eq(suppliers.id, recommendedBid.supplierId))
+      .limit(1);
+    const recommendation =
+      clean(payload.provisionalRecommendation, 2_000) ||
+      `Attribution provisoire recommandée à ${recommendedSupplier?.name || "l’offre classée première"} pour un montant de ${recommendedBid.amountXof.toLocaleString("fr-FR")} FCFA HTVA.`;
+    const finalizedAt = now();
+    await db
+      .update(procurementConsultations)
+      .set({
+        evaluationHighlights: clean(payload.evaluationHighlights, 2_000),
+        clarificationPoints: clean(payload.clarificationPoints, 2_000),
+        provisionalRecommendation: recommendation,
+        reportStatus: "final",
+        reportFinalizedAt: finalizedAt,
+      })
+      .where(eq(procurementConsultations.id, consultationId));
+    await audit(companyId, "procurement.evaluation_report_finalized", actor, {
+      consultationId,
+      recommendedBidId: recommendedBid.id,
+      supplierId: recommendedBid.supplierId,
+      score: recommendedBid.weightedScore,
+    });
+    return Response.json({
+      ok: true,
+      consultationId,
+      recommendedBidId: recommendedBid.id,
+      finalizedAt,
     });
   }
 
@@ -590,6 +754,7 @@ export async function POST(request: Request) {
     if (!consultation || consultation.companyId !== companyId) {
       return error("Consultation hors de votre périmètre", 404);
     }
+    await refreshRanking(db, companyId, consultation.id);
     const eligibleBids = await db
       .select()
       .from(procurementBids)
