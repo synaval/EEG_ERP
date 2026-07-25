@@ -1,6 +1,13 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { queueOperation } from "../../lib/offline";
 
 type Row = Record<string, string | number | boolean | null> & { id: number };
@@ -101,6 +108,243 @@ const emptyData: DashboardData = {
   kpis: { totalAssets: 0, openActions: 0, inspections30d: 0, regulatoryAssets: 0, dueSoonControls: 0, overdueControls: 0, autoScheduledControls: 0 },
   onboarding: { types: false, assets: false, templates: false },
 };
+
+type GmaoCapability = {
+  name: string;
+  score: number;
+  evidence: string;
+};
+type GmaoDomain = {
+  id: string;
+  number: string;
+  icon: string;
+  name: string;
+  score: number;
+  modules: string[];
+  capabilities: GmaoCapability[];
+};
+
+const gmaoDomains: GmaoDomain[] = [
+  {
+    id: "assets",
+    number: "01",
+    icon: "◇",
+    name: "Référentiel machines & arborescence",
+    score: 70,
+    modules: ["Actifs", "Sites", "Types d’actif", "Import Excel"],
+    capabilities: [
+      {
+        name: "Création des articles machines",
+        score: 100,
+        evidence:
+          "Fiches techniques, identifiant unique, type, site, GPS, documents et import en masse.",
+      },
+      {
+        name: "Arborescence technique",
+        score: 40,
+        evidence:
+          "Niveaux tenant → site → équipement disponibles ; parents/enfants et emplacements fonctionnels à construire.",
+      },
+    ],
+  },
+  {
+    id: "corrective",
+    number: "02",
+    icon: "!",
+    name: "Maintenance corrective",
+    score: 67,
+    modules: ["Observations", "Actions", "Interventions", "SAV"],
+    capabilities: [
+      {
+        name: "Déclaration et suivi des pannes",
+        score: 85,
+        evidence:
+          "Signalement, priorité, responsable, statut, échéance, résolution et historique sont opérationnels.",
+      },
+      {
+        name: "Gestion des urgences",
+        score: 90,
+        evidence:
+          "Priorités haute/critique, actifs hors service, alertes et file des interventions urgentes.",
+      },
+      {
+        name: "Analyse des coûts de maintenance",
+        score: 25,
+        evidence:
+          "Dépenses projets disponibles, sans ventilation complète main-d’œuvre, pièces et sous-traitance par intervention.",
+      },
+    ],
+  },
+  {
+    id: "preventive",
+    number: "03",
+    icon: "↻",
+    name: "Maintenance préventive",
+    score: 90,
+    modules: ["Plans", "Échéancier", "Inspections", "Relevés"],
+    capabilities: [
+      {
+        name: "Élaboration des plans de maintenance",
+        score: 100,
+        evidence:
+          "Plans par équipement, déclencheur, périodicité, prochaine échéance et checklist associée.",
+      },
+      {
+        name: "Maintenance périodique",
+        score: 100,
+        evidence:
+          "Reprogrammation automatique, échéancier réglementaire et notifications avant contrôle.",
+      },
+      {
+        name: "Maintenance conditionnelle",
+        score: 70,
+        evidence:
+          "Déclenchement par heures, kilométrage, cycles ou état ; acquisition capteur encore à connecter.",
+      },
+    ],
+  },
+  {
+    id: "supply",
+    number: "04",
+    icon: "▤",
+    name: "Stocks & achats",
+    score: 45,
+    modules: ["Stock", "Achats", "Fournisseurs"],
+    capabilities: [
+      {
+        name: "Articles et pièces de rechange",
+        score: 45,
+        evidence:
+          "Catalogue de stock existant, mais pièces non encore rattachées aux équipements et ordres de maintenance.",
+      },
+      {
+        name: "Seuils de stock",
+        score: 75,
+        evidence:
+          "Stock minimum et alertes disponibles ; réservation et consommation par intervention à compléter.",
+      },
+      {
+        name: "Commandes et suivi fournisseurs",
+        score: 40,
+        evidence:
+          "Fournisseurs et commandes existent au hub, sans réapprovisionnement automatique ni réception liée au stock tenant.",
+      },
+    ],
+  },
+  {
+    id: "kpi",
+    number: "05",
+    icon: "▥",
+    name: "Tableaux de bord & KPI",
+    score: 6,
+    modules: ["Dashboard", "Finance", "Interventions"],
+    capabilities: [
+      {
+        name: "MTBF · Temps moyen entre pannes",
+        score: 0,
+        evidence:
+          "Les horodatages de panne et de remise en service ne sont pas encore structurés pour le calcul.",
+      },
+      {
+        name: "MTTR · Temps moyen de réparation",
+        score: 0,
+        evidence:
+          "La durée d’indisponibilité et le temps réel de réparation restent à capter.",
+      },
+      {
+        name: "TRS · Rendement synthétique",
+        score: 0,
+        evidence:
+          "Temps requis, production totale, rebuts et vitesse nominale ne sont pas encore collectés.",
+      },
+      {
+        name: "Coûts de maintenance",
+        score: 25,
+        evidence:
+          "Les dépenses existent, mais la synthèse coût par actif, panne, famille et période est absente.",
+      },
+    ],
+  },
+  {
+    id: "mobility",
+    number: "06",
+    icon: "⌁",
+    name: "Mobilité & connectivité",
+    score: 42,
+    modules: ["QR public", "Macaron VGP", "Relevés"],
+    capabilities: [
+      {
+        name: "QR Code",
+        score: 100,
+        evidence:
+          "QR par équipement, fiche publique, statut, macaron et accès aux opérations terrain.",
+      },
+      {
+        name: "RFID",
+        score: 0,
+        evidence:
+          "Aucun identifiant RFID, lecteur ou parcours de scan n’est encore intégré.",
+      },
+      {
+        name: "IoT · Internet des objets",
+        score: 25,
+        evidence:
+          "Le modèle accepte des relevés de source capteur, sans passerelle, webhook ni supervision connectée.",
+      },
+    ],
+  },
+];
+
+const gmaoRoadmap = [
+  {
+    lot: "LOT 1",
+    priority: "P0 · Fondations",
+    period: "Semaines 1–4",
+    title: "Arborescence & correctif industrialisé",
+    target: 68,
+    deliverables: [
+      "Emplacements fonctionnels et relations parent/enfant",
+      "Cycle panne → diagnostic → réparation → remise en service",
+      "Temps d’arrêt, causes, main-d’œuvre et coûts par intervention",
+    ],
+  },
+  {
+    lot: "LOT 2",
+    priority: "P0 · Flux matière",
+    period: "Semaines 5–8",
+    title: "Pièces, stocks & achats intégrés",
+    target: 80,
+    deliverables: [
+      "Nomenclature pièces par machine et criticité",
+      "Réservation, sortie et retour de pièces sur ordre de maintenance",
+      "Demande d’achat, commande, réception et mise à jour du stock",
+    ],
+  },
+  {
+    lot: "LOT 3",
+    priority: "P1 · Pilotage",
+    period: "Semaines 9–12",
+    title: "Fiabilité, performance & coûts",
+    target: 93,
+    deliverables: [
+      "MTBF, MTTR, disponibilité et taux de maintenance planifiée",
+      "TRS avec disponibilité, performance et qualité",
+      "Coût par actif, famille, panne et période",
+    ],
+  },
+  {
+    lot: "LOT 4",
+    priority: "P2 · Connectivité",
+    period: "Semaines 13–16",
+    title: "RFID, IoT & complétude",
+    target: 100,
+    deliverables: [
+      "Identifiants RFID et parcours de scan mobile",
+      "Passerelle IoT, règles d’alerte et remontée automatique",
+      "Recette métier, gouvernance des données et indicateurs certifiés",
+    ],
+  },
+];
 
 async function jsonPost(
   payload: Record<string, unknown>,
@@ -241,6 +485,7 @@ export default function AssetManagement({
       {view === "inspections" && <OperationsList title="Inspections récentes" rows={data.inspections} assets={data.assets} columns={["verdict", "status", "completedAt"]} empty="Aucune inspection sur les 30 derniers jours." onAsset={setProfileId} />}
       {view === "schedule" && <RegulatorySchedule rows={data.schedule} sites={data.sites} onAsset={setProfileId} />}
       {view === "plans" && <OperationsList title="Plans de maintenance préventive" rows={data.plans} assets={data.assets} columns={["triggerType", "nextDueDate", "nextDueValue"]} empty="Aucun plan préventif paramétré." onAsset={setProfileId} />}
+      {view === "coverage" && <GmaoCoverage />}
       {view === "types" && <AssetSettings data={data} refresh={load} tenantCompanyId={tenantCompanyId} />}
       {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} tenantCompanyId={tenantCompanyId} />}
       {importOpen && <ImportAssets data={data} store={store} close={() => setImportOpen(false)} done={() => { void load(); }} tenantCompanyId={tenantCompanyId} />}
@@ -250,6 +495,160 @@ export default function AssetManagement({
 
 function OnboardingStep({ done, number, title, text }: { done: boolean; number: string; title: string; text: string }) {
   return <article className={done ? "done" : ""}><span>{done ? "✓" : number}</span><div><h3>{title}</h3><p>{text}</p></div></article>;
+}
+
+function coverageState(score: number) {
+  if (score >= 85) return { label: "Opérationnel", tone: "ready" };
+  if (score > 0) return { label: "Partiel", tone: "partial" };
+  return { label: "À construire", tone: "missing" };
+}
+
+function GmaoCoverage() {
+  const overall = Math.round(
+    gmaoDomains.reduce((sum, domain) => sum + domain.score, 0) /
+      gmaoDomains.length,
+  );
+  const capabilities = gmaoDomains.flatMap((domain) => domain.capabilities);
+  const ready = capabilities.filter((item) => item.score >= 85).length;
+  const partial = capabilities.filter(
+    (item) => item.score > 0 && item.score < 85,
+  ).length;
+  const missing = capabilities.filter((item) => item.score === 0).length;
+  return (
+    <div className="gmao-coverage">
+      <section className="gmao-audit-hero">
+        <div
+          className="gmao-score-ring"
+          style={{ "--coverage": `${overall * 3.6}deg` } as CSSProperties}
+          role="img"
+          aria-label={`Taux de couverture GMAO ${overall} pour cent`}
+        >
+          <div>
+            <strong>{overall}%</strong>
+            <small>COUVERTURE</small>
+          </div>
+        </div>
+        <div className="gmao-audit-copy">
+          <small>AUDIT FONCTIONNEL · VERSION ACTUELLE</small>
+          <h2>Un socle GMAO opérationnel, avec quatre chantiers structurants</h2>
+          <p>
+            Le taux compare les six domaines demandés aux fonctions réellement
+            disponibles. Chaque domaine a le même poids ; le détail distingue
+            les fonctions opérationnelles, partielles et absentes.
+          </p>
+          <div className="gmao-audit-legend">
+            <span className="ready"><b>{ready}</b> opérationnelles</span>
+            <span className="partial"><b>{partial}</b> partielles</span>
+            <span className="missing"><b>{missing}</b> à construire</span>
+          </div>
+        </div>
+        <aside>
+          <span>OBJECTIF</span>
+          <strong>100%</strong>
+          <small>après 4 lots</small>
+        </aside>
+      </section>
+
+      <section className="gmao-domain-grid" aria-label="Couverture par domaine">
+        {gmaoDomains.map((domain) => (
+          <article className="gmao-domain-card" key={domain.id}>
+            <header>
+              <span className="gmao-domain-icon">{domain.icon}</span>
+              <div>
+                <small>{domain.number} · DOMAINE</small>
+                <h3>{domain.name}</h3>
+              </div>
+              <strong>{domain.score}%</strong>
+            </header>
+            <div
+              className="gmao-domain-progress"
+              role="progressbar"
+              aria-label={`Couverture ${domain.name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={domain.score}
+            >
+              <i style={{ width: `${domain.score}%` }} />
+            </div>
+            <div className="gmao-module-tags">
+              {domain.modules.map((module) => (
+                <span key={module}>{module}</span>
+              ))}
+            </div>
+            <div className="gmao-capability-list">
+              {domain.capabilities.map((capability) => {
+                const state = coverageState(capability.score);
+                return (
+                  <div key={capability.name}>
+                    <span className={`gmao-state ${state.tone}`}>
+                      {state.label}
+                    </span>
+                    <div>
+                      <b>{capability.name}</b>
+                      <p>{capability.evidence}</p>
+                    </div>
+                    <strong>{capability.score}%</strong>
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="gmao-roadmap">
+        <header>
+          <div>
+            <small>PLAN DE COMPLÉTUDE</small>
+            <h2>Passage progressif de {overall}% à 100%</h2>
+            <p>
+              Ordonnancement indicatif à valider avec les utilisateurs
+              maintenance, magasin, achats, finance et production.
+            </p>
+          </div>
+          <span>Horizon indicatif · 16 semaines</span>
+        </header>
+        <div className="gmao-roadmap-line">
+          {gmaoRoadmap.map((phase, index) => (
+            <article key={phase.lot}>
+              <div className="gmao-roadmap-marker">
+                <span>{index + 1}</span>
+                {index < gmaoRoadmap.length - 1 && <i />}
+              </div>
+              <div className="gmao-roadmap-card">
+                <header>
+                  <div>
+                    <small>{phase.lot} · {phase.priority}</small>
+                    <h3>{phase.title}</h3>
+                    <span>{phase.period}</span>
+                  </div>
+                  <strong>{phase.target}%</strong>
+                </header>
+                <ul>
+                  {phase.deliverables.map((deliverable) => (
+                    <li key={deliverable}>{deliverable}</li>
+                  ))}
+                </ul>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="gmao-method">
+        <div>
+          <small>MÉTHODE DE CALCUL</small>
+          <h3>Score vérifiable, fondé sur les fonctions observées</h3>
+        </div>
+        <p>
+          0% = absent · 1–84% = partiel · 85–100% = opérationnel. Le taux
+          global est la moyenne simple des six domaines. Les pourcentages
+          mesurent la couverture fonctionnelle du logiciel, pas la qualité des
+          données saisies par un tenant.
+        </p>
+      </section>
+    </div>
+  );
 }
 function Kpi({ icon, value, label, tone }: { icon: string; value: number; label: string; tone: string }) {
   return <article className={tone}><span>{icon}</span><div><b>{value}</b><small>{label}</small></div></article>;

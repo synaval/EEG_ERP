@@ -386,6 +386,7 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
     ],
     maintenance: [
       { id: "overview", label: "Actifs", count: s.assets.length },
+      { id: "coverage", label: "Couverture GMAO · 53%" },
       { id: "schedule", label: "Échéancier réglementaire" },
       { id: "actions", label: "Actions" },
       { id: "inspections", label: "Inspections" },
