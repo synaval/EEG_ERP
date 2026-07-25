@@ -80,7 +80,11 @@ const labels: Record<string, string> = {
   time: "Temps",
   runtime: "Heures de fonctionnement",
   odometer: "Odomètre",
+  condition: "Selon état / au besoin",
   cycles: "Cycles",
+  months: "mois",
+  hours: "heures",
+  "au besoin": "au besoin",
   scheduled: "Programmé",
   due_soon: "Bientôt dû",
   overdue: "En retard",
@@ -158,7 +162,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
             <header><div><small>MISE EN ROUTE</small><h2>Gérez vos actifs en trois étapes</h2></div><span>{Object.values(data.onboarding).filter(Boolean).length}/3 complétées</span></header>
             <div className="asset-onboarding-grid">
               <OnboardingStep done={data.onboarding.types} number="1" title="Créer des types d’actif" text="Définissez les caractéristiques à suivre pour chaque famille." />
-              <OnboardingStep done={data.onboarding.assets} number="2" title="Ajouter les actifs" text="Créez-les unitairement ou importez votre parc au format CSV." />
+              <OnboardingStep done={data.onboarding.assets} number="2" title="Ajouter les actifs" text="Créez-les unitairement ou importez votre parc depuis CSV ou Excel." />
               <OnboardingStep done={data.onboarding.templates} number="3" title="Associer les inspections" text="Reliez chaque type à une checklist de contrôle traçable." />
             </div>
           </section>
@@ -176,7 +180,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
               <div className="asset-head-actions">
                 <div className="asset-add-menu">
                   <button className="asset-primary" onClick={() => setMenuOpen((value) => !value)}>+ Ajouter un actif <span>⌄</span></button>
-                  {menuOpen && <div className="asset-popover"><button onClick={() => { setMenuOpen(false); open(); }}>Ajout unitaire</button><button onClick={() => { setMenuOpen(false); setImportOpen(true); }}>Importer un CSV</button></div>}
+                  {menuOpen && <div className="asset-popover"><button onClick={() => { setMenuOpen(false); open(); }}>Ajout unitaire</button><button onClick={() => { setMenuOpen(false); setImportOpen(true); }}>Importer CSV / Excel</button></div>}
                 </div>
               </div>
             </header>
@@ -216,7 +220,7 @@ export default function AssetManagement({ store, query, view, open }: { store: S
       {view === "plans" && <OperationsList title="Plans de maintenance préventive" rows={data.plans} assets={data.assets} columns={["triggerType", "nextDueDate", "nextDueValue"]} empty="Aucun plan préventif paramétré." onAsset={setProfileId} />}
       {view === "types" && <AssetSettings data={data} refresh={load} />}
       {profileId && <AssetProfile assetId={profileId} close={() => setProfileId(null)} refreshDashboard={load} />}
-      {importOpen && <ImportAssets data={data} store={store} close={() => setImportOpen(false)} done={() => { setImportOpen(false); void load(); }} />}
+      {importOpen && <ImportAssets data={data} store={store} close={() => setImportOpen(false)} done={() => { void load(); }} />}
     </div>
   );
 }
@@ -273,19 +277,71 @@ function AssetSettings({ data, refresh }: { data: DashboardData; refresh: () => 
   </div>;
 }
 
+type ImportPreview = {
+  filename: string;
+  format: string;
+  sheetName: string;
+  headerLine: number;
+  headers: string[];
+  validRows: number;
+  ignoredRows: number;
+  sites: string[];
+  warnings: string[];
+  samples: Array<{ line: number; code: string; name: string; site: string; type: string; frequency: string; status: string; nextMaintenance: string }>;
+};
+type ImportResult = {
+  created: number;
+  updated: number;
+  skipped: number;
+  plansCreated: number;
+  sitesCreated: number;
+  errors: Array<{ line: number; message: string }>;
+};
+
 function ImportAssets({ data, store, close, done }: { data: DashboardData; store: Store; close: () => void; done: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [companyId, setCompanyId] = useState("");
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
-    const response = await fetch("/api/erp/assets/import", { method: "POST", body: new FormData(event.currentTarget) });
-    const body = await response.json() as { error?: string; created?: number; errors?: Array<{ line: number; message: string }> };
+    const form = new FormData(event.currentTarget);
+    form.set("mode", preview ? "commit" : "preview");
+    const response = await fetch("/api/erp/assets/import", { method: "POST", body: form });
+    const body = await response.json() as { error?: string; preview?: ImportPreview } & Partial<ImportResult>;
     setBusy(false);
     if (!response.ok) return setError(body.error || body.errors?.[0]?.message || "Import impossible");
+    if (body.preview) {
+      setPreview(body.preview);
+      setResult(null);
+      return;
+    }
+    setResult({
+      created: body.created || 0,
+      updated: body.updated || 0,
+      skipped: body.skipped || 0,
+      plansCreated: body.plansCreated || 0,
+      sitesCreated: body.sitesCreated || 0,
+      errors: body.errors || [],
+    });
+    setPreview(null);
     done();
   }
-  return <div className="asset-modal-bg" onMouseDown={(event) => event.target === event.currentTarget && close()}><section className="asset-dialog"><header><div><small>IMPORT GROUPÉ</small><h2>Importer des actifs</h2></div><button onClick={close} aria-label="Fermer">×</button></header><form className="asset-form" onSubmit={submit}><div className="asset-import-note"><b>Colonnes acceptées</b><span>code, name, manufacturer, model, serialNumber, location, status, reglementaire, periodiciteMois, prochainControle, alerteJours</span><small>Les types liés à une checklist obligatoire activent automatiquement l’échéancier · 500 lignes maximum.</small></div>{error && <div className="asset-alert">{error}</div>}<label>Entreprise<select name="companyId" required value={companyId} onChange={(event) => setCompanyId(event.target.value)}><option value="">Sélectionner</option>{data.companies.map((company) => <option key={company.id} value={company.id}>{String(company.name)}</option>)}</select></label><label>Client<select name="clientId" required><option value="">Sélectionner</option>{store.clients.filter((client) => String(client.companyId) === companyId).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label>Site<select name="siteId"><option value="">Non défini</option>{data.sites.filter((site) => String(site.companyId) === companyId).map((site) => <option key={site.id} value={site.id}>{String(site.name)}</option>)}</select></label><label>Type d’actif<select name="assetTypeId"><option value="">Type indiqué dans le CSV</option>{data.assetTypes.filter((type) => String(type.companyId) === companyId).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label><label className="asset-dropzone"><input type="file" name="file" accept=".csv,text/csv" required /><span>⇧</span><b>Glissez votre fichier CSV ici</b><small>ou cliquez pour le parcourir</small></label><button className="asset-primary" disabled={busy}>{busy ? "Import en cours…" : "Importer le parc"}</button></form></section></div>;
+  return <div className="asset-modal-bg" onMouseDown={(event) => event.target === event.currentTarget && close()}><section className="asset-dialog asset-import-dialog"><header><div><small>IMPORT INTELLIGENT</small><h2>Importer des équipements</h2></div><button onClick={close} aria-label="Fermer">×</button></header><form className="asset-form" onSubmit={submit}>
+    <div className="asset-import-note"><b>CSV et Excel .xlsx acceptés</b><span>Le système détecte la ligne d’en-tête, les sites, codes, séries, capacités, fournisseurs, statuts, périodicités et échéances.</span><small>Prévisualisation obligatoire avant création · 1 000 équipements et 10 Mo maximum.</small></div>
+    {error && <div className="asset-alert">{error}</div>}
+    {result && <section className="asset-import-result"><b>Import terminé</b><div><span><strong>{result.created}</strong> créés</span><span><strong>{result.updated}</strong> mis à jour</span><span><strong>{result.plansCreated}</strong> plans créés</span><span><strong>{result.sitesCreated}</strong> sites créés</span></div>{result.errors.length > 0 && <details><summary>{result.errors.length} ligne(s) à corriger</summary>{result.errors.slice(0, 20).map((item) => <p key={`${item.line}-${item.message}`}>Ligne {item.line} · {item.message}</p>)}</details>}<button type="button" className="asset-primary" onClick={close}>Fermer</button></section>}
+    {!result && <>
+      <label>Entreprise<select name="companyId" required value={companyId} onChange={(event) => { setCompanyId(event.target.value); setPreview(null); }}><option value="">Sélectionner</option>{data.companies.map((company) => <option key={company.id} value={company.id}>{String(company.name)}</option>)}</select></label>
+      <label>Client<select name="clientId" required onChange={() => setPreview(null)}><option value="">Sélectionner</option>{store.clients.filter((client) => String(client.companyId) === companyId).map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
+      <div className="asset-form-row"><label>Site par défaut<select name="siteId" onChange={() => setPreview(null)}><option value="">Détecter depuis le fichier</option>{data.sites.filter((site) => String(site.companyId) === companyId).map((site) => <option key={site.id} value={site.id}>{String(site.name)}</option>)}</select></label><label>Type par défaut<select name="assetTypeId" onChange={() => setPreview(null)}><option value="">Détecter automatiquement</option>{data.assetTypes.filter((type) => String(type.companyId) === companyId).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label></div>
+      <div className="asset-form-row"><label>Sites détectés<select name="createSites" defaultValue="true" onChange={() => setPreview(null)}><option value="true">Créer les sites manquants</option><option value="false">Utiliser seulement le site par défaut</option></select></label><label>Codes déjà existants<select name="duplicateMode" defaultValue="update" onChange={() => setPreview(null)}><option value="update">Mettre à jour l’équipement</option><option value="skip">Ignorer la ligne</option></select></label></div>
+      <label className="asset-dropzone"><input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required onChange={() => { setPreview(null); setResult(null); }} /><span>⇧</span><b>Glissez votre fichier CSV ou Excel ici</b><small>ou cliquez pour le parcourir</small></label>
+      {preview && <section className="asset-import-preview"><header><div><small>PRÉVISUALISATION VALIDÉE</small><h3>{preview.filename}</h3><p>{preview.validRows} équipement(s) · {preview.sites.length} site(s) détecté(s) · en-tête ligne {preview.headerLine}</p></div><button type="button" onClick={() => setPreview(null)}>Modifier</button></header>{preview.warnings.map((warning) => <p className="asset-import-warning" key={warning}>△ {warning}</p>)}<div className="asset-import-sites"><b>Sites détectés</b>{preview.sites.map((site) => <span key={site}>{site}</span>)}</div><div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Code</th><th>Équipement</th><th>Site</th><th>Plan</th><th>Statut</th></tr></thead><tbody>{preview.samples.map((sample) => <tr key={`${sample.line}-${sample.code}`}><td>{sample.code}</td><td>{sample.name}</td><td>{sample.site}</td><td>{sample.frequency}<small>{sample.nextMaintenance ? `Échéance ${date(sample.nextMaintenance)}` : "À programmer"}</small></td><td><Status value={sample.status} /></td></tr>)}</tbody></table></div></section>}
+      <button className="asset-primary" disabled={busy}>{busy ? "Analyse en cours…" : preview ? `Confirmer l’import de ${preview.validRows} équipement(s)` : "Analyser et prévisualiser"}</button>
+    </>}
+  </form></section></div>;
 }
 
 type AssetDetail = {
@@ -391,7 +447,7 @@ function Files({ detail, purpose, load }: { detail: AssetDetail; purpose: "docum
 function MaintenancePlans({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {
   const [adding, setAdding] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (await mutate({ action: "createMaintenancePlan", ...Object.fromEntries(new FormData(event.currentTarget).entries()) })) { event.currentTarget.reset(); setAdding(false); } }
-  return <div className="asset-section"><div className="asset-section-head"><div><small>PRÉVENTIF AUTOMATISÉ</small><h2>Plans de maintenance</h2><p>Déclenchement par date, heures de fonctionnement ou odomètre.</p></div><button className="asset-primary" onClick={() => setAdding(!adding)}>+ Nouveau plan</button></div>{adding && <form className="asset-inline-editor" onSubmit={submit}><input name="name" required placeholder="Ex. Révision annuelle" /><select name="triggerType"><option value="time">Intervalle de temps</option><option value="runtime">Heures de fonctionnement</option><option value="odometer">Odomètre</option></select><input name="intervalValue" type="number" min="1" defaultValue="12" /><select name="intervalUnit"><option value="months">Mois</option><option value="days">Jours</option><option value="weeks">Semaines</option><option value="years">Années</option></select><input name="nextDueDate" type="date" /><button>Créer le plan</button></form>}<div className="asset-plan-grid">{detail.plans.map((plan) => <article key={plan.id}><span>↻</span><div><h3>{String(plan.name)}</h3><Status value={plan.active ? "operational" : "archived"} /><p>Déclencheur : <b>{display(plan.triggerType)}</b></p><p>Intervalle : <b>{String(plan.intervalValue)} {String(plan.intervalUnit)}</b></p><p>Prochaine échéance : <b>{plan.triggerType === "time" ? date(plan.nextDueDate) : `${plan.nextDueValue || "—"} ${plan.intervalUnit}`}</b></p></div></article>)}{!detail.plans.length && <Empty icon="↻" title="Aucun plan préventif" text="Créez un plan pour anticiper les opérations et réduire les arrêts." action="Créer un plan" onAction={() => setAdding(true)} />}</div></div>;
+  return <div className="asset-section"><div className="asset-section-head"><div><small>PRÉVENTIF AUTOMATISÉ</small><h2>Plans de maintenance</h2><p>Déclenchement par date, heures de fonctionnement, odomètre ou besoin constaté.</p></div><button className="asset-primary" onClick={() => setAdding(!adding)}>+ Nouveau plan</button></div>{adding && <form className="asset-inline-editor" onSubmit={submit}><input name="name" required placeholder="Ex. Révision annuelle" /><select name="triggerType"><option value="time">Intervalle de temps</option><option value="runtime">Heures de fonctionnement</option><option value="odometer">Odomètre</option><option value="condition">Au besoin / selon état</option></select><input name="intervalValue" type="number" min="0" defaultValue="12" /><select name="intervalUnit"><option value="months">Mois</option><option value="days">Jours</option><option value="weeks">Semaines</option><option value="years">Années</option><option value="heures">Heures</option><option value="au besoin">Au besoin</option></select><input name="nextDueDate" type="date" /><button>Créer le plan</button></form>}<div className="asset-plan-grid">{detail.plans.map((plan) => <article key={plan.id}><span>↻</span><div><h3>{String(plan.name)}</h3><Status value={plan.active ? "operational" : "archived"} /><p>Déclencheur : <b>{display(plan.triggerType)}</b></p><p>Intervalle : <b>{Number(plan.intervalValue) > 0 ? `${String(plan.intervalValue)} ${String(plan.intervalUnit)}` : "Selon besoin constaté"}</b></p><p>Prochaine échéance : <b>{plan.nextDueDate ? date(plan.nextDueDate) : plan.triggerType === "time" ? "À programmer" : plan.nextDueValue ? `${plan.nextDueValue} ${plan.intervalUnit}` : "Selon état / relevé"}</b></p></div></article>)}{!detail.plans.length && <Empty icon="↻" title="Aucun plan préventif" text="Créez un plan pour anticiper les opérations et réduire les arrêts." action="Créer un plan" onAction={() => setAdding(true)} />}</div></div>;
 }
 
 function Usage({ detail, mutate }: { detail: AssetDetail; mutate: (payload: Record<string, unknown>) => Promise<boolean> }) {

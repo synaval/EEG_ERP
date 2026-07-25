@@ -408,14 +408,14 @@ export async function POST(request: Request) {
   if (action === "createMaintenancePlan") {
     const name = clean(payload.name, 180);
     if (!name) return error("Le nom du plan est obligatoire");
-    const triggerType = oneOf(payload.triggerType, ["time", "runtime", "odometer"], "time");
-    const intervalValue = Math.max(1, integer(payload.intervalValue));
+    const triggerType = oneOf(payload.triggerType, ["time", "runtime", "odometer", "condition"], "time");
+    const intervalValue = triggerType === "condition" ? integer(payload.intervalValue) : Math.max(1, integer(payload.intervalValue));
     const [row] = await db.insert(assetMaintenancePlans).values({
       assetId,
       name,
       triggerType,
       intervalValue,
-      intervalUnit: triggerType === "time" ? oneOf(payload.intervalUnit, ["days", "weeks", "months", "years"], "months") : triggerType === "runtime" ? "heures" : "km",
+      intervalUnit: triggerType === "time" ? oneOf(payload.intervalUnit, ["days", "weeks", "months", "years"], "months") : triggerType === "runtime" ? "heures" : triggerType === "odometer" ? "km" : "au besoin",
       nextDueValue: integer(payload.nextDueValue),
       nextDueDate: isoDate(payload.nextDueDate),
       templateId: Number(payload.templateId) || null,

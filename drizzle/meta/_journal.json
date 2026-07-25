@@ -85,6 +85,13 @@
       "when": 1784414252209,
       "tag": "0011_regulatory_auto_scheduling",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1784944316133,
+      "tag": "0012_caetano_equipment_2026",
+      "breakpoints": true
     }
   ]
 }
