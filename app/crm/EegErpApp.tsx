@@ -529,6 +529,7 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
     ],
     datahub: [
       { id: "overview", label: "Vue générale" },
+      { id: "architecture", label: "Architecture & CI/CD" },
       {
         id: "connectors",
         label: "Connecteurs",
@@ -3009,7 +3010,266 @@ function DataHub({
           </Panel>
         </>
       )}
+      {view === "architecture" && <TechnicalArchitecture />}
     </Stack>
+  );
+}
+
+function TechnicalArchitecture() {
+  const stack = [
+    {
+      icon: "UI",
+      layer: "Expérience web & PWA",
+      title: "Next.js 16 + React 19",
+      detail:
+        "Application TypeScript rendue par Vinext/Vite, responsive, avec Service Worker et file d’opérations hors ligne.",
+      tags: ["Next.js 16.2.6", "React 19.2.6", "TypeScript 5.9", "Vite 8"],
+    },
+    {
+      icon: "API",
+      layer: "Services métier",
+      title: "Route Handlers côté serveur",
+      detail:
+        "Les API ERP, paiements, fichiers, QR, inspections et rapports sont exécutées dans le même produit modulaire.",
+      tags: ["App Router", "API serveur", "PDF", "QR Code"],
+    },
+    {
+      icon: "DB",
+      layer: "Données structurées",
+      title: "Cloudflare D1 + Drizzle ORM",
+      detail:
+        "Base relationnelle compatible SQLite, migrations versionnées et accès serveur typé avec filtrage systématique par entreprise.",
+      tags: ["D1", "Drizzle 0.45", "Migrations SQL", "Audit"],
+    },
+    {
+      icon: "OBJ",
+      layer: "Documents & preuves",
+      title: "Cloudflare R2",
+      detail:
+        "Stockage objet des pièces jointes, photos, logos et preuves opérationnelles, séparé de la base transactionnelle.",
+      tags: ["R2", "Pièces jointes", "Photos", "Rapports"],
+    },
+    {
+      icon: "IAM",
+      layer: "Identité & autorisations",
+      title: "Authentification ChatGPT + RBAC",
+      detail:
+        "Sessions authentifiées, rôles, permissions, appartenances aux entreprises et contrôle d’accès côté serveur.",
+      tags: ["SSO ChatGPT", "RBAC", "Moindre privilège", "Journal d’audit"],
+    },
+    {
+      icon: "TEN",
+      layer: "Architecture SaaS",
+      title: "Multi-tenant strict",
+      detail:
+        "EEG dispose du hub consolidé. Chaque client reste isolé par companyId et par périmètre d’habilitation.",
+      tags: ["Hub EEG", "Tenant actif", "Isolation serveur", "Traçabilité"],
+    },
+  ];
+  const currentPipeline = [
+    ["01", "Code validé", "Sources TypeScript et migrations contrôlées"],
+    ["02", "Qualité", "Installation, lint, tests et build de production"],
+    ["03", "Version", "Commit Git et version Sites immuable"],
+    ["04", "Production", "Déploiement privé sur le runtime Cloudflare"],
+  ];
+  const githubPipeline = [
+    ["Branche", "feature/*", "Développement isolé et revue avant fusion"],
+    ["Pull Request", "GitHub Actions", "Lint, tests, build et contrôle des migrations"],
+    ["Main", "Release approuvée", "Création d’une version de production traçable"],
+    ["Déploiement", "OpenAI Sites", "Publication puis vérification de l’état"],
+  ];
+  return (
+    <div className="tech-architecture">
+      <section className="tech-hero">
+        <div>
+          <small>ARCHITECTURE TECHNIQUE · ÉTAT VÉRIFIÉ AU 25/07/2026</small>
+          <h2>Un ERP full-stack déployé au plus près des données.</h2>
+          <p>
+            Une seule base de code TypeScript couvre l’interface, les API et les
+            processus métier. L’exécution serverless limite l’administration
+            d’infrastructure, tandis que D1 et R2 séparent les données
+            transactionnelles des documents.
+          </p>
+        </div>
+        <div className="tech-statuses">
+          <span className="ready">
+            <i>●</i>
+            <b>Production</b>
+            <small>Active</small>
+          </span>
+          <span className="ready">
+            <i>●</i>
+            <b>Hébergement</b>
+            <small>Sites + Cloudflare</small>
+          </span>
+          <span className="pending">
+            <i>●</i>
+            <b>GitHub</b>
+            <small>À connecter</small>
+          </span>
+        </div>
+      </section>
+
+      <section className="tech-stack-section">
+        <header>
+          <div>
+            <small>STACK EN PRODUCTION</small>
+            <h3>Composants réellement utilisés</h3>
+          </div>
+          <span>6 couches vérifiées dans le code</span>
+        </header>
+        <div className="tech-stack-grid">
+          {stack.map((item) => (
+            <article key={item.title}>
+              <header>
+                <span>{item.icon}</span>
+                <small>{item.layer}</small>
+              </header>
+              <h4>{item.title}</h4>
+              <p>{item.detail}</p>
+              <div>
+                {item.tags.map((tag) => (
+                  <b key={tag}>{tag}</b>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="tech-hosting">
+        <header>
+          <small>HÉBERGEMENT & DONNÉES</small>
+          <h3>OpenAI Sites pilote le déploiement sur Cloudflare</h3>
+        </header>
+        <div className="tech-hosting-flow" aria-label="Architecture d’hébergement">
+          <article>
+            <span>1</span>
+            <div>
+              <small>COUCHE DE DÉPLOIEMENT</small>
+              <h4>OpenAI Sites</h4>
+              <p>Versionne, construit, publie et vérifie chaque livraison.</p>
+            </div>
+          </article>
+          <i>→</i>
+          <article>
+            <span>2</span>
+            <div>
+              <small>RUNTIME</small>
+              <h4>Cloudflare Workers</h4>
+              <p>Exécute l’application web et les API côté serveur.</p>
+            </div>
+          </article>
+          <i>→</i>
+          <article>
+            <span>3</span>
+            <div>
+              <small>PERSISTANCE</small>
+              <h4>D1 + R2</h4>
+              <p>Conserve les enregistrements métier et les fichiers.</p>
+            </div>
+          </article>
+        </div>
+        <div className="tech-hosting-notes">
+          <p>
+            <b>Responsabilité EEG</b>
+            Modèle de données, règles métier, permissions, migrations et qualité
+            du code.
+          </p>
+          <p>
+            <b>Responsabilité plateforme</b>
+            Runtime serverless, ressources Cloudflare, version de production et
+            routage du domaine.
+          </p>
+        </div>
+      </section>
+
+      <section className="tech-cicd">
+        <div className="tech-current-pipeline">
+          <header>
+            <div>
+              <small>FLUX ACTUEL · OPÉRATIONNEL</small>
+              <h3>Sites gère aujourd’hui la livraison</h3>
+            </div>
+            <span className="tech-state ready">ACTIF</span>
+          </header>
+          <div>
+            {currentPipeline.map(([number, title, detail]) => (
+              <article key={number}>
+                <span>{number}</span>
+                <div>
+                  <h4>{title}</h4>
+                  <p>{detail}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+        <div className="tech-github-pipeline">
+          <header>
+            <div>
+              <small>CIBLE GITHUB · À CONFIGURER</small>
+              <h3>GitHub devient la source de vérité</h3>
+            </div>
+            <span className="tech-state pending">NON CONNECTÉ</span>
+          </header>
+          <p className="tech-truth">
+            Le dépôt de production actuel est interne à Sites. Aucune connexion
+            GitHub ni workflow GitHub Actions n’est présent dans ce projet à ce
+            jour.
+          </p>
+          <div className="github-flow">
+            {githubPipeline.map(([stage, tool, detail]) => (
+              <article key={stage}>
+                <small>{stage}</small>
+                <h4>{tool}</h4>
+                <p>{detail}</p>
+              </article>
+            ))}
+          </div>
+          <div className="tech-guardrail">
+            <b>Point à confirmer avant automatisation</b>
+            <span>
+              Le mécanisme d’autorisation permettant à GitHub Actions de créer
+              et déployer une version Sites n’est pas configuré. Tant qu’il
+              n’est pas validé, la mise en production reste pilotée par le
+              workflow Sites sécurisé.
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="tech-controls">
+        <header>
+          <small>PLAN DE MISE EN PLACE CI/CD</small>
+          <h3>Six contrôles avant de connecter GitHub</h3>
+        </header>
+        <div>
+          {[
+            ["01", "Créer un dépôt GitHub privé et protéger la branche main."],
+            ["02", "Importer l’historique Git sans exposer de secrets."],
+            ["03", "Ajouter un workflow CI : installation, lint, tests et build."],
+            ["04", "Contrôler les migrations D1 dans chaque Pull Request."],
+            ["05", "Définir l’approbation de production et le mécanisme de déploiement Sites."],
+            ["06", "Tester la restauration vers une version Sites antérieure."],
+          ].map(([number, text]) => (
+            <article key={number}>
+              <span>{number}</span>
+              <p>{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="tech-sources">
+        <b>Sources techniques vérifiées</b>
+        <span>
+          package.json · .openai/hosting.json · vite.config.ts ·
+          worker/index.ts · db/index.ts · app/crm/auth.ts · lib/offline.ts ·
+          configuration Git du projet
+        </span>
+      </section>
+    </div>
   );
 }
 
