@@ -17,6 +17,7 @@ import {
   inspectionRuns,
   interventionDocuments,
   inventoryItems,
+  inventoryMovements,
   journalEntries,
   journalLines,
   ledgerAccounts,
@@ -906,6 +907,19 @@ export async function POST(request: Request) {
       .where(eq(deals.id, Number(payload.id)));
     return Response.json({ ok: true });
   }
+  if (action === "updateDealQuoteRequestStatus") {
+    await db
+      .update(quoteRequests)
+      .set({
+        status: allowed(
+          payload.status,
+          ["new", "qualified", "quoted", "closed"],
+          "qualified",
+        ),
+      })
+      .where(eq(quoteRequests.id, Number(payload.id)));
+    return Response.json({ ok: true });
+  }
   if (action === "createSalesOrder") {
     const clientId = Number(payload.clientId);
     const title = clean(payload.title, 220);
@@ -1071,6 +1085,7 @@ export async function POST(request: Request) {
     return Response.json({ row }, { status: 201 });
   }
   if (action === "updateTaskStatus") {
+    const taskId = Number(payload.id);
     await db
       .update(projectTasks)
       .set({
@@ -1080,7 +1095,31 @@ export async function POST(request: Request) {
           "todo",
         ),
       })
-      .where(eq(projectTasks.id, Number(payload.id)));
+      .where(eq(projectTasks.id, taskId));
+    const [task] = await db
+      .select({ projectId: projectTasks.projectId })
+      .from(projectTasks)
+      .where(eq(projectTasks.id, taskId))
+      .limit(1);
+    if (task) {
+      const tasks = await db
+        .select({ status: projectTasks.status })
+        .from(projectTasks)
+        .where(eq(projectTasks.projectId, task.projectId));
+      const completed = tasks.filter((row) => row.status === "done").length;
+      const progress = tasks.length
+        ? Math.round((completed / tasks.length) * 100)
+        : 0;
+      const started = tasks.some((row) => row.status !== "todo");
+      await db
+        .update(projects)
+        .set({
+          progress,
+          status:
+            progress >= 100 ? "completed" : started ? "active" : "planned",
+        })
+        .where(eq(projects.id, task.projectId));
+    }
     return Response.json({ ok: true });
   }
   if (action === "createIntervention") {
@@ -1332,10 +1371,34 @@ export async function POST(request: Request) {
   if (action === "updateInventoryQuantity") {
     const quantity = integer(payload.quantity);
     const id = Number(payload.id);
+    const [previous] = await db
+      .select()
+      .from(inventoryItems)
+      .where(eq(inventoryItems.id, id))
+      .limit(1);
+    if (!previous) return error("Article de stock introuvable", 404);
+    const difference = quantity - previous.quantity;
+    const movementCompanyId = previous.companyId || requestedCompanyId;
+    if (difference !== 0 && !movementCompanyId)
+      return error(
+        "Sélectionnez une entreprise avant d'ajuster ce stock afin de conserver sa traçabilité",
+      );
     await db
       .update(inventoryItems)
       .set({ quantity })
       .where(eq(inventoryItems.id, id));
+    if (difference !== 0)
+      await db.insert(inventoryMovements).values({
+        companyId: movementCompanyId!,
+        inventoryItemId: previous.id,
+        movementType: difference > 0 ? "in" : "out",
+        quantity: Math.abs(difference),
+        unitCostXof: previous.unitCostXof,
+        reference: `AJUST-${previous.sku}`,
+        note: "Ajustement manuel depuis le module Stock",
+        occurredAt: new Date().toISOString(),
+        actor: user.email.toLowerCase(),
+      });
     const [item] = await db
       .select()
       .from(inventoryItems)
@@ -1448,6 +1511,27 @@ export async function POST(request: Request) {
     await db
       .insert(documentLines)
       .values(lines.map((line) => ({ ...line, documentId: row.id })));
+    if (row.dealId) {
+      await db
+        .update(deals)
+        .set({
+          stage: "proposal",
+          nextAction: `Suivre le devis ${row.number}`,
+        })
+        .where(eq(deals.id, row.dealId));
+      const requestMatch = /demande web #(\d+)/i.exec(
+        (await db
+          .select({ title: deals.title })
+          .from(deals)
+          .where(eq(deals.id, row.dealId))
+          .limit(1))[0]?.title || "",
+      );
+      if (requestMatch)
+        await db
+          .update(quoteRequests)
+          .set({ status: "quoted" })
+          .where(eq(quoteRequests.id, Number(requestMatch[1])));
+    }
     await db
       .insert(auditEvents)
       .values({

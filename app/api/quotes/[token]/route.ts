@@ -5,6 +5,7 @@ import {
   clientSites,
   clients,
   companies,
+  deals,
   documentLines,
   documents,
   interventionDocuments,
@@ -196,6 +197,17 @@ export async function POST(
       rejectionReason: decision === "refused" ? comment : "",
     })
     .where(eq(documents.id, quote.document.id));
+  if (quote.document.dealId)
+    await db
+      .update(deals)
+      .set({
+        stage: decision === "accepted" ? "won" : "lost",
+        nextAction:
+          decision === "accepted"
+            ? `Planifier l'exécution du devis ${quote.document.number}`
+            : `Analyser le refus du devis ${quote.document.number}`,
+      })
+      .where(eq(deals.id, quote.document.dealId));
 
   let interventionId: number | null = null;
   if (decision === "accepted") {

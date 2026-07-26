@@ -45,6 +45,7 @@ type Document = {
   sourceDocumentId: number | null;
   companyId: number | null;
   clientId: number;
+  dealId: number | null;
   kind: string;
   number: string;
   title: string;
@@ -558,6 +559,8 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [fieldRecord, setFieldRecord] = useState<Row | null>(null);
   const [companyRecord, setCompanyRecord] = useState<Row | null>(null);
   const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
+  const [quoteDealId, setQuoteDealId] = useState<number | null>(null);
+  const [quoteTitle, setQuoteTitle] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
     const tenantQuery = tenantId
@@ -796,6 +799,12 @@ export default function EegErpApp({ userName }: { userName: string }) {
             selectTenant={(id) => changeTenant(String(id))}
             evidence={setFieldRecord}
             company={setCompanyRecord}
+            quote={(clientId, dealId, title) => {
+              setQuoteClientId(clientId);
+              setQuoteDealId(dealId || null);
+              setQuoteTitle(title || "");
+              setModal("document");
+            }}
           />
         )}
       </section>
@@ -803,9 +812,13 @@ export default function EegErpApp({ userName }: { userName: string }) {
         <QuoteModal
           store={store}
           initialClientId={quoteClientId}
+          initialDealId={quoteDealId}
+          initialTitle={quoteTitle}
           close={() => {
             setModal(null);
             setQuoteClientId(null);
+            setQuoteDealId(null);
+            setQuoteTitle("");
           }}
           post={post}
         />
@@ -833,6 +846,8 @@ export default function EegErpApp({ userName }: { userName: string }) {
           refresh={load}
           quote={(clientId) => {
             setQuoteClientId(clientId);
+            setQuoteDealId(null);
+            setQuoteTitle("");
             setCompanyRecord(null);
             setModal("document");
           }}
@@ -905,6 +920,7 @@ function ModuleView({
   selectTenant,
   evidence,
   company,
+  quote,
 }: {
   module: string;
   view: string;
@@ -916,6 +932,7 @@ function ModuleView({
   selectTenant: (id: number) => void;
   evidence: (row: Row) => void;
   company: (row: Row) => void;
+  quote: (clientId: number, dealId?: number, title?: string) => void;
 }) {
   if (module === "home") return <AppHome store={store} navigate={navigate} />;
   if (module === "dashboard")
@@ -934,6 +951,7 @@ function ModuleView({
         query={query}
         post={post}
         company={company}
+        quote={quote}
         view={view}
       />
     );
@@ -1472,12 +1490,14 @@ function Crm({
   query,
   post,
   company,
+  quote,
   view,
 }: {
   store: Store;
   query: string;
   post: Post;
   company: (row: Row) => void;
+  quote: (clientId: number, dealId?: number, title?: string) => void;
   view: string;
 }) {
   return (
@@ -1599,6 +1619,33 @@ function Crm({
                 />
               )}
             />
+            <Col
+              title="Suite"
+              render={(r) => {
+                const document = store.documents.find(
+                  (row) => row.kind === "quote" && row.dealId === r.id,
+                );
+                return document ? (
+                  <a
+                    className="text-action"
+                    href={`/quote/${document.paymentToken}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Voir le devis
+                  </a>
+                ) : (
+                  <button
+                    className="text-action"
+                    onClick={() =>
+                      quote(Number(r.clientId), Number(r.id), String(r.title))
+                    }
+                  >
+                    Créer le devis
+                  </button>
+                );
+              }}
+            />
           </DataTable>
         </Panel>
       )}
@@ -1624,6 +1671,44 @@ function Crm({
             <Col title="Service" field="service" />
             <Col title="Téléphone" field="phone" />
             <Col title="Statut" render={(r) => <Badge value={r.status} />} />
+            <Col
+              title="Workflow"
+              render={(r) => {
+                const deal = store.deals.find((row) =>
+                  String(row.title).includes(`#${r.id}`),
+                );
+                if (!deal) return <small>Opportunité à rattacher</small>;
+                const document = store.documents.find(
+                  (row) => row.kind === "quote" && row.dealId === deal.id,
+                );
+                if (document)
+                  return (
+                    <a
+                      className="text-action"
+                      href={`/quote/${document.paymentToken}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Voir le devis
+                    </a>
+                  );
+                return (
+                  <button
+                    className="text-action"
+                    onClick={async () => {
+                      await post({
+                        action: "updateDealQuoteRequestStatus",
+                        id: r.id,
+                        status: "qualified",
+                      });
+                      quote(deal.clientId, deal.id, deal.title);
+                    }}
+                  >
+                    Qualifier et chiffrer
+                  </button>
+                );
+              }}
+            />
           </DataTable>
         </Panel>
       )}
@@ -1917,12 +2002,15 @@ function Projects({
                 <span>{money(r.budgetXof)}</span>
               </div>
               <label>
-                Avancement
+                {store.tasks.some((task) => task.projectId === r.id)
+                  ? `Avancement calculé depuis ${store.tasks.filter((task) => task.projectId === r.id).length} tâche(s)`
+                  : "Avancement manuel"}
                 <input
                   type="range"
                   min="0"
                   max="100"
                   value={Number(r.progress)}
+                  disabled={store.tasks.some((task) => task.projectId === r.id)}
                   onChange={(e) =>
                     post({
                       action: "updateProjectProgress",
@@ -5111,11 +5199,15 @@ type QuoteLine = {
 function QuoteModal({
   store,
   initialClientId,
+  initialDealId,
+  initialTitle,
   close,
   post,
 }: {
   store: Store;
   initialClientId: number | null;
+  initialDealId: number | null;
+  initialTitle: string;
   close: () => void;
   post: Post;
 }) {
@@ -5213,7 +5305,10 @@ function QuoteModal({
             </label>
             <label>
               Opportunité
-              <select name="dealId" defaultValue="">
+              <select
+                name="dealId"
+                defaultValue={initialDealId ? String(initialDealId) : ""}
+              >
                 <option value="">Sans opportunité</option>
                 {store.deals.map((deal) => (
                   <option key={deal.id} value={deal.id}>
@@ -5227,6 +5322,7 @@ function QuoteModal({
               <input
                 name="title"
                 required
+                defaultValue={initialTitle}
                 placeholder="Ex. VGP annuelle des appareils de levage"
               />
             </label>
