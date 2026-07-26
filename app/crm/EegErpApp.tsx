@@ -86,6 +86,14 @@ type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
+type SearchResult = {
+  id: string;
+  module: string;
+  kind: string;
+  title: string;
+  detail: string;
+  term: string;
+};
 type Store = {
   companies: Row[];
   clients: Client[];
@@ -631,6 +639,9 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [lastSync, setLastSync] = useState("");
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [fabOpen, setFabOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [fieldRecord, setFieldRecord] = useState<Row | null>(null);
   const [companyRecord, setCompanyRecord] = useState<Row | null>(null);
   const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
@@ -814,6 +825,74 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const activeTenant = store.tenantOptions.find(
     (tenant) => tenant.id === store.scope.activeCompanyId,
   );
+  const searchResults = useMemo<SearchResult[]>(() => {
+    const needle = query.trim().toLowerCase();
+    if (needle.length < 3) return [];
+    const results: SearchResult[] = [];
+    const add = (
+      rows: Array<Record<string, unknown>>,
+      targetModule: string,
+      kind: string,
+      title: (row: Record<string, unknown>) => string,
+      detail: (row: Record<string, unknown>) => string,
+    ) => {
+      rows.forEach((row) => {
+        if (
+          results.length < 9 &&
+          JSON.stringify(row).toLowerCase().includes(needle)
+        ) {
+          const resultTitle = title(row);
+          results.push({
+            id: `${targetModule}-${row.id}`,
+            module: targetModule,
+            kind,
+            title: resultTitle,
+            detail: detail(row),
+            term: resultTitle,
+          });
+        }
+      });
+    };
+    add(
+      store.assets as Array<Record<string, unknown>>,
+      "maintenance",
+      "Équipement",
+      (row) => String(row.name || row.uniqueCode || "Équipement"),
+      (row) =>
+        [row.uniqueCode, row.serialNumber, row.location]
+          .filter(Boolean)
+          .join(" · "),
+    );
+    add(
+      store.interventions as Array<Record<string, unknown>>,
+      "field",
+      "Intervention",
+      (row) => String(row.title || "Intervention"),
+      (row) => [row.site, row.technician, row.status].filter(Boolean).join(" · "),
+    );
+    add(
+      store.companies as Array<Record<string, unknown>>,
+      "crm",
+      "Client",
+      (row) => String(row.name || "Client"),
+      (row) => [row.industry, row.country, row.status].filter(Boolean).join(" · "),
+    );
+    add(
+      store.projects as unknown as Array<Record<string, unknown>>,
+      "projects",
+      "Projet",
+      (row) => String(row.name || "Projet"),
+      (row) => [row.manager, row.deadline, row.status].filter(Boolean).join(" · "),
+    );
+    add(
+      store.documents as unknown as Array<Record<string, unknown>>,
+      "sales",
+      "Document",
+      (row) => String(row.number || row.title || "Document"),
+      (row) => [row.title, row.kind, row.status].filter(Boolean).join(" · "),
+    );
+    return results.slice(0, 9);
+  }, [query, store]);
   const initials = userName
     .split(/\s+/)
     .filter(Boolean)
@@ -824,6 +903,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
     setModule(target);
     setView(target === "hse" ? "crm-overview" : "overview");
     setQuery("");
+    setFabOpen(false);
     if (window.matchMedia("(max-width: 900px)").matches) setSidebarCollapsed(true);
     const parent = moduleGroups.find((group) => (group.ids as readonly string[]).includes(target));
     if (parent) setOpenGroups((current) => current.includes(parent.label) ? current : [...current, parent.label]);
@@ -839,6 +919,34 @@ export default function EegErpApp({ userName }: { userName: string }) {
     setQuery("");
     if (window.matchMedia("(max-width: 900px)").matches) setSidebarCollapsed(true);
     setOpenGroups((current) => current.includes("HSE") ? current : [...current, "HSE"]);
+    setFabOpen(false);
+  };
+  const selectSearchResult = (result: SearchResult) => {
+    setModule(result.module);
+    setView("overview");
+    setQuery(result.term);
+    setSearchFocused(false);
+  };
+  const handleQrResult = (rawValue: string) => {
+    const value = rawValue.trim();
+    if (!value) return;
+    try {
+      const url = new URL(value, window.location.origin);
+      if (
+        url.origin === window.location.origin &&
+        (url.pathname.startsWith("/equipment/") ||
+          url.pathname.startsWith("/erp"))
+      ) {
+        window.location.assign(url.href);
+        return;
+      }
+    } catch {
+      // A machine code is handled as a search term below.
+    }
+    setModule("maintenance");
+    setView("overview");
+    setQuery(value);
+    setQrOpen(false);
   };
   const changeTenant = (value: string) => {
     setTenantId(value);
@@ -904,15 +1012,56 @@ export default function EegErpApp({ userName }: { userName: string }) {
           >
             ◫
           </button>
-          <label className="erp-global-search">
-            <span>⌕</span>
-            <input
-              aria-label="Rechercher partout"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Rechercher partout — équipements, documents, tâches"
-            />
-          </label>
+          <div className="erp-search-shell">
+            <label className="erp-global-search">
+              <span>⌕</span>
+              <input
+                aria-label="Rechercher partout"
+                value={query}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() =>
+                  window.setTimeout(() => setSearchFocused(false), 150)
+                }
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setSearchFocused(true);
+                }}
+                placeholder="Rechercher partout — équipements, documents, tâches"
+              />
+            </label>
+            <button
+              type="button"
+              className="mobile-qr-trigger"
+              aria-label="Scanner le QR code d’un équipement"
+              title="Scanner un équipement"
+              onClick={() => setQrOpen(true)}
+            >
+              ▣
+            </button>
+            {searchFocused && query.trim().length >= 3 && (
+              <div className="erp-search-results">
+                {searchResults.length ? (
+                  searchResults.map((result) => (
+                    <button
+                      type="button"
+                      key={result.id}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => selectSearchResult(result)}
+                    >
+                      <span>{result.kind}</span>
+                      <div>
+                        <b>{result.title}</b>
+                        <small>{result.detail || "Ouvrir dans le module"}</small>
+                      </div>
+                      <i>→</i>
+                    </button>
+                  ))
+                ) : (
+                  <p>Aucun résultat pour « {query.trim()} »</p>
+                )}
+              </div>
+            )}
+          </div>
           <div className={`tenant-switcher ${store.scope.mode}`}>
             <span className="tenant-building">▥</span>
             <div>
@@ -937,54 +1086,46 @@ export default function EegErpApp({ userName }: { userName: string }) {
                 : activeTenant?.category || activeTenant?.industry || "CLIENT"}
             </b>
           </div>
+          <button
+            type="button"
+            className={`sync-cloud ${online ? "online" : "offline"}`}
+            disabled={syncing}
+            onClick={() => void syncOffline()}
+            aria-label={
+              online
+                ? `Synchroniser${pending ? `, ${pending} saisies en attente` : ""}`
+                : "Mode hors ligne, données locales sécurisées"
+            }
+            title={
+              online
+                ? pending
+                  ? `${pending} saisie(s) à synchroniser`
+                  : lastSync
+                    ? `Synchronisé à ${lastSync}`
+                    : "Données synchronisées"
+                : "Mode hors ligne · données locales sécurisées"
+            }
+          >
+            <span>{online ? "☁" : "☁"}</span>
+            {pending > 0 && <b>{pending}</b>}
+          </button>
+          {installPrompt && !installed && (
+            <button
+              type="button"
+              className="install-compact"
+              onClick={() => void installApp()}
+            >
+              Installer
+            </button>
+          )}
           <NotificationCenter tenantId={store.scope.activeCompanyId} />
           <span className="erp-avatar" title={userName}>{initials}</span>
         </header>
-        <section
-          className={`terrain-command ${online ? "online" : "offline"}`}
-          aria-live="polite"
-        >
-          <div className="terrain-command-state">
-            <span>{online ? "✓" : "↯"}</span>
-            <div>
-              <b>{online ? "Terrain connecté" : "Mode hors ligne"}</b>
-              <small>
-                {pending
-                  ? `${pending} saisie${pending > 1 ? "s" : ""} en attente`
-                  : lastSync
-                    ? `Données synchronisées à ${lastSync}`
-                    : "Prêt pour les opérations terrain"}
-              </small>
-            </div>
-          </div>
-          <div className="terrain-command-actions">
-            {installPrompt && !installed && (
-              <button type="button" onClick={() => void installApp()}>
-                Installer l’application
-              </button>
-            )}
-            <button
-              type="button"
-              className="terrain-sync"
-              disabled={!online || syncing}
-              onClick={() => void syncOffline()}
-            >
-              {syncing ? "Synchronisation…" : pending ? `Synchroniser (${pending})` : "Actualiser"}
-            </button>
-            <button type="button" onClick={() => navigate("field")}>
-              Mes interventions
-            </button>
-          </div>
-        </section>
         <section className="erp-context-header">
           <div>
             <small>EXPLOIT ENGINEERING GROUP</small>
             <h1>{title}</h1>
             <p>{subtitle}</p>
-            <span className={`network-state ${online ? "online" : "offline"}`}>
-              {online ? "● Connecté" : "● Hors ligne"}
-              {pending ? ` · ${pending} à synchroniser` : ""}
-            </span>
           </div>
           <div className="erp-context-actions">
             {actions.map((a) => (
@@ -1031,7 +1172,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
           ["home", "⌂", "Accueil"],
           ["field", "⌖", "Interventions"],
           ["maintenance", "⚙", "Équipements"],
-          ["support", "!", "Incidents"],
+          ["crm", "◇", "CRM"],
         ].map(([id, icon, label]) => (
           <button
             key={id}
@@ -1053,6 +1194,42 @@ export default function EegErpApp({ userName }: { userName: string }) {
           <small>{syncing ? "Envoi…" : "Sync"}</small>
         </button>
       </nav>
+      {actions.length > 0 && (
+        <div className={`terrain-fab-wrap ${fabOpen ? "open" : ""}`}>
+          {fabOpen && (
+            <div className="terrain-fab-menu">
+              {actions.map((action) => (
+                <button
+                  type="button"
+                  key={action}
+                  onClick={() => {
+                    setFabOpen(false);
+                    setModal(action);
+                  }}
+                >
+                  <span>{config[action]?.submit || "Créer"}</span>
+                  <b>+</b>
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="terrain-fab"
+            aria-label={fabOpen ? "Fermer les actions" : "Créer"}
+            aria-expanded={fabOpen}
+            onClick={() => setFabOpen((value) => !value)}
+          >
+            {fabOpen ? "×" : "+"}
+          </button>
+        </div>
+      )}
+      {qrOpen && (
+        <QrScannerModal
+          close={() => setQrOpen(false)}
+          select={handleQrResult}
+        />
+      )}
       {modal === "document" && (
         <QuoteModal
           store={store}
@@ -1099,6 +1276,125 @@ export default function EegErpApp({ userName }: { userName: string }) {
         />
       )}
     </main>
+  );
+}
+
+function QrScannerModal({
+  close,
+  select,
+}: {
+  close: () => void;
+  select: (value: string) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [message, setMessage] = useState("Autorisation de la caméra…");
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let timer = 0;
+    let detecting = false;
+    let stopped = false;
+    const start = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMessage("Caméra indisponible. Saisissez le code ci-dessous.");
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+        if (!videoRef.current || stopped) return;
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+        const Detector = (
+          window as unknown as {
+            BarcodeDetector?: new (options: {
+              formats: string[];
+            }) => {
+              detect: (
+                source: HTMLVideoElement,
+              ) => Promise<Array<{ rawValue: string }>>;
+            };
+          }
+        ).BarcodeDetector;
+        if (!Detector) {
+          setMessage(
+            "Lecture automatique non disponible sur ce navigateur. Saisissez le code sous la caméra.",
+          );
+          return;
+        }
+        const detector = new Detector({
+          formats: ["qr_code", "data_matrix", "code_128", "ean_13"],
+        });
+        setMessage("Cadrez le code de la machine");
+        timer = window.setInterval(async () => {
+          if (detecting || stopped || !videoRef.current) return;
+          detecting = true;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes[0]?.rawValue) {
+              stopped = true;
+              select(codes[0].rawValue);
+              close();
+            }
+          } catch {
+            setMessage("Lecture en cours… maintenez le code dans le cadre.");
+          } finally {
+            detecting = false;
+          }
+        }, 450);
+      } catch {
+        setMessage(
+          "Accès caméra refusé ou indisponible. Saisissez le code manuellement.",
+        );
+      }
+    };
+    void start();
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      stream?.getTracks().forEach((track) => track.stop());
+    };
+  }, [close, select]);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = String(new FormData(event.currentTarget).get("code") || "");
+    if (value.trim()) select(value);
+  };
+  return (
+    <div className="modal-bg qr-scanner-bg">
+      <section className="qr-scanner-modal">
+        <header>
+          <div>
+            <small>IDENTIFICATION TERRAIN</small>
+            <h2>Scanner un équipement</h2>
+          </div>
+          <button type="button" onClick={close} aria-label="Fermer">
+            ×
+          </button>
+        </header>
+        <div className="qr-camera">
+          <video ref={videoRef} muted playsInline />
+          <i aria-hidden="true" />
+        </div>
+        <p>{message}</p>
+        <form onSubmit={submit}>
+          <label>
+            Code machine, numéro de série ou lien QR
+            <input
+              name="code"
+              placeholder="Ex. EEG-LEV-0042"
+              autoComplete="off"
+            />
+          </label>
+          <button>Ouvrir l’historique</button>
+        </form>
+      </section>
+    </div>
   );
 }
 
