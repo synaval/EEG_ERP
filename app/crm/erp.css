@@ -1343,10 +1343,17 @@
 .admin-list small,.audit-list small,.member-list small,.admin-list span,.audit-list span { color: #75838d; font-size: 7px; }
 .admin-state { padding: 4px 7px; border-radius: 10px; background: #e9f5ee; color: #28734d!important; font-weight: 800; }
 .admin-state.inactive,.admin-state.revoked { background: #f4e9eb; color: #983043!important; }
+.admin-item-actions { display: flex!important; flex: 0 0 auto; flex-direction: row!important; align-items: center; gap: 7px!important; }
+.admin-item-actions button,.process-edit { border: 1px solid #cbd6dd; border-radius: 2px; background: #fff; color: #4a5d6a; padding: 5px 8px; font-size: 7px; font-weight: 900; cursor: pointer; }
+.admin-item-actions button:hover,.process-edit:hover { border-color: var(--eeg-red); color: var(--eeg-red); }
 .admin-empty { margin: 14px 0; color: #89949d; font-size: 8px; font-style: italic; }
 .mini-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 18px; padding: 15px; background: #f4f7f9; border-top: 3px solid #46515a; }
+.mini-form.editing-form { border-top-color: var(--eeg-red); background: #fff8f9; }
 .mini-form h4 { grid-column: 1/-1; margin: 0 0 4px; color: #33414b; font-size: 10px; }
 .mini-form textarea,.mini-form button { grid-column: 1/-1; }
+.mini-form .form-actions { grid-column: 1/-1; display: flex; justify-content: flex-end; gap: 8px; }
+.mini-form .form-actions button { grid-column: auto; }
+.mini-form .form-actions .secondary-action { border: 1px solid #c8d2d9; background: #fff; color: #52636f; }
 .process-layout { padding: 20px; }
 .process-map { display: grid; gap: 12px; }
 .process-map > section { display: grid; grid-template-columns: 130px 1fr; gap: 15px; align-items: start; padding: 14px; border: 1px solid #d7e0e6; background: #fff; }
@@ -1357,6 +1364,7 @@
 .process-map section:last-child article { border-top-color: #5a5655; }
 .process-map article small,.process-map article span,.process-map article p { margin: 0; color: #6e7d88; font-size: 7px; line-height: 1.45; }
 .process-map article b { color: #253a4a; font-size: 10px; }
+.process-map article .process-edit { align-self: flex-start; margin-top: auto; }
 .access-layout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); gap: 16px; padding: 20px; align-items: start; }
 .member-list > div { display: grid; grid-template-columns: 34px minmax(0,1fr) 145px 100px; gap: 9px; align-items: center; border-bottom: 1px solid #e8edf0; padding: 11px 0; }
 .member-list > div > div:nth-child(2) { display: flex; flex-direction: column; gap: 4px; }

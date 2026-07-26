@@ -309,6 +309,7 @@ export async function POST(request: Request) {
   }
 
   if (action === "linkProcess") {
+    const id = Number(payload.id);
     const fromProcessId = Number(payload.fromProcessId);
     const toProcessId = Number(payload.toProcessId);
     if (!fromProcessId || !toProcessId || fromProcessId === toProcessId)
@@ -317,14 +318,21 @@ export async function POST(request: Request) {
       db.select().from(managementProcesses).where(and(eq(managementProcesses.id, id), eq(managementProcesses.companyId, companyId))).limit(1),
     ));
     if (!rows[0][0] || !rows[1][0]) return error("Processus invalide", 404);
-    await db.insert(processLinks).values({
+    const values = {
       companyId,
       fromProcessId,
       toProcessId,
       relationship: clean(payload.relationship, 40) || "feeds",
       label: clean(payload.label, 200),
-    }).onConflictDoNothing();
-    await audit(companyId, "processes_linked", session, { fromProcessId, toProcessId });
+    };
+    if (id) {
+      const [link] = await db.select().from(processLinks).where(and(eq(processLinks.id, id), eq(processLinks.companyId, companyId))).limit(1);
+      if (!link) return error("Interaction introuvable", 404);
+      await db.update(processLinks).set(values).where(eq(processLinks.id, id));
+    } else {
+      await db.insert(processLinks).values(values).onConflictDoNothing();
+    }
+    await audit(companyId, id ? "process_link_updated" : "processes_linked", session, { id, fromProcessId, toProcessId });
     return Response.json({ ok: true });
   }
 
