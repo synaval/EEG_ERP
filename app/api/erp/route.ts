@@ -1463,6 +1463,77 @@ export async function POST(request: Request) {
       });
     return Response.json({ row }, { status: 201 });
   }
+  if (action === "convertDocumentToInvoice") {
+    const documentId = Number(payload.documentId);
+    const [quote] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, documentId))
+      .limit(1);
+    if (!quote || quote.kind !== "quote")
+      return error("Devis introuvable", 404);
+    if (quote.status !== "accepted")
+      return error("Le devis doit être accepté avant facturation");
+    const [existing] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.sourceDocumentId, quote.id))
+      .limit(1);
+    if (existing) return Response.json({ row: existing, reused: true });
+    const lines = await db
+      .select()
+      .from(documentLines)
+      .where(eq(documentLines.documentId, quote.id))
+      .orderBy(documentLines.sortOrder);
+    const [invoice] = await db
+      .insert(documents)
+      .values({
+        sourceDocumentId: quote.id,
+        companyId: quote.companyId,
+        clientId: quote.clientId,
+        dealId: quote.dealId,
+        kind: "invoice",
+        number: ref("FAC"),
+        title: quote.title,
+        status: "draft",
+        subtotalXof: quote.subtotalXof,
+        vatXof: quote.vatXof,
+        totalXof: quote.totalXof,
+        depositPercent: quote.depositPercent,
+        dueDate: clean(payload.dueDate, 20) || quote.dueDate,
+        notes: [quote.notes, `Facture générée depuis le devis ${quote.number}.`]
+          .filter(Boolean)
+          .join("\n\n"),
+        paymentToken: crypto.randomUUID().replaceAll("-", ""),
+      })
+      .returning();
+    if (lines.length) {
+      await db.insert(documentLines).values(
+        lines.map((line) => ({
+          documentId: invoice.id,
+          description: line.description,
+          quantity: line.quantity,
+          unit: line.unit,
+          unitPriceXof: line.unitPriceXof,
+          vatRate: line.vatRate,
+          lineTotalXof: line.lineTotalXof,
+          sortOrder: line.sortOrder,
+        })),
+      );
+    }
+    await db.insert(auditEvents).values({
+      entityType: "document",
+      entityId: invoice.id,
+      action: "invoice_created_from_quote",
+      actor: user.email.toLowerCase(),
+      metadataJson: JSON.stringify({
+        sourceDocumentId: quote.id,
+        sourceNumber: quote.number,
+        lineCount: lines.length,
+      }),
+    });
+    return Response.json({ row: invoice }, { status: 201 });
+  }
   if (action === "createDocumentFromIntervention") {
     const interventionId = Number(payload.interventionId);
     const [intervention] = await db

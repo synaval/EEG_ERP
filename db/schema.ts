@@ -201,6 +201,7 @@ export const deals = sqliteTable("deals", {
 
 export const documents = sqliteTable("documents", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  sourceDocumentId: integer("source_document_id"),
   companyId: integer("company_id").references(() => companies.id),
   clientId: integer("client_id").notNull().references(() => clients.id),
   dealId: integer("deal_id").references(() => deals.id),
@@ -218,7 +219,7 @@ export const documents = sqliteTable("documents", {
   rejectionReason: text("rejection_reason").notNull().default(""),
   paymentToken: text("payment_token").notNull().unique(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (table) => [uniqueIndex("documents_source_document_idx").on(table.sourceDocumentId)]);
 
 export const documentLines = sqliteTable("document_lines", {
   id: integer("id").primaryKey({ autoIncrement: true }),

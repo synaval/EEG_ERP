@@ -190,6 +190,16 @@
 .quote-form-bottom aside strong b { color: var(--eeg-red); }
 .quote-form > .submit { margin-top: 18px; background: var(--eeg-red) !important; }
 .document-share { flex-wrap: wrap; }
+.document-flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0 0 12px; }
+.document-flow > div { display:grid; grid-template-columns:28px 1fr; gap:2px 8px; align-items:center; padding:12px; border:1px solid #dde3e7; background:#f7f9fa; }
+.document-flow span { grid-row:1/3; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#344854; color:#fff; font-size:9px; font-weight:900; }
+.document-flow b { color:#263b49; font-size:9px; }.document-flow small { color:#74828c; font-size:7px; }
+.document-flow .needs-action { border-color:#d9919c; background:#fff5f6; }.document-flow .needs-action span { background:var(--eeg-red); }
+.document-filters { display:flex; gap:5px; margin-bottom:10px; overflow:auto; }
+.document-filters button { flex:0 0 auto; border:1px solid #d5dde2; background:#fff; padding:8px 11px; color:#586a76; font-size:8px; font-weight:800; cursor:pointer; }
+.document-filters button.active { border-color:var(--eeg-red); background:var(--eeg-red); color:#fff; }
+.document-primary-action { border:0; background:var(--eeg-red); color:#fff; padding:7px 10px; font-size:7px; font-weight:900; cursor:pointer; white-space:nowrap; }
+.document-complete { color:#28734d; font-size:8px; font-weight:900; white-space:nowrap; }
 
 .inspection-card { grid-column: span 2; padding: 0 !important; overflow: hidden; }
 .inspection-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 20px; border-bottom: 4px solid var(--eeg-red); background: var(--eeg-graphite); }
@@ -267,6 +277,7 @@
   .quote-form-meta .quote-title { grid-column: auto; }
   .quote-lines { overflow: auto; }
   .quote-line { min-width: 850px; }
+  .document-flow { grid-template-columns:1fr 1fr; }
   .inspection-card { grid-column: auto; }
   .inspection-item { grid-template-columns: 28px 1fr; }
   .inspection-item select,.inspection-item input { grid-column: 2; }

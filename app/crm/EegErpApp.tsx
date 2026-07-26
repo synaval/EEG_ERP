@@ -42,6 +42,7 @@ type Deal = {
 };
 type Document = {
   id: number;
+  sourceDocumentId: number | null;
   companyId: number | null;
   clientId: number;
   kind: string;
@@ -262,7 +263,7 @@ const moduleCopy: Record<string, [string, string]> = {
   ],
   sales: [
     "Ventes & facturation",
-    "Commandes, devis, factures, acomptes et règlements",
+    "Un flux continu du devis au règlement, sans ressaisie",
   ],
   purchases: [
     "Achats & fournisseurs",
@@ -1672,8 +1673,41 @@ function Sales({
   post: Post;
   view: string;
 }) {
+  const [documentFilter, setDocumentFilter] = useState("action");
   const quoteMessage = (row: Row) =>
     `Bonjour, veuillez consulter le devis ${row.number} d’Exploit Engineering : ${location.origin}/quote/${row.paymentToken}`;
+  const quotes = store.documents.filter((row) => row.kind === "quote");
+  const invoices = store.documents.filter((row) => row.kind === "invoice");
+  const acceptedToInvoice = quotes.filter(
+    (row) =>
+      row.status === "accepted" &&
+      !invoices.some((invoice) => invoice.sourceDocumentId === row.id),
+  );
+  const unpaidInvoices = invoices.filter(
+    (row) => !["paid", "cancelled"].includes(row.status),
+  );
+  const documentRows = store.documents.filter((row) => {
+    if (documentFilter === "quote") return row.kind === "quote";
+    if (documentFilter === "invoice") return row.kind === "invoice";
+    if (documentFilter === "action")
+      return acceptedToInvoice.some((quote) => quote.id === row.id) ||
+        unpaidInvoices.some((invoice) => invoice.id === row.id);
+    return true;
+  });
+  const shareQuote = async (row: Row) => {
+    await navigator.clipboard.writeText(
+      `${location.origin}/quote/${row.paymentToken}`,
+    );
+    if (row.status === "draft")
+      await post({ action: "updateDocumentStatus", id: row.id, status: "sent" });
+  };
+  const shareInvoice = async (row: Row) => {
+    await navigator.clipboard.writeText(
+      `${location.origin}/pay/${row.paymentToken}`,
+    );
+    if (row.status === "draft")
+      await post({ action: "updateDocumentStatus", id: row.id, status: "sent" });
+  };
   return (
     <Stack>
       {["overview", "orders"].includes(view) && (
@@ -1724,13 +1758,22 @@ function Sales({
       )}
       {["overview", "documents"].includes(view) && (
         <Panel
-          title="Devis & factures"
-          note="Portail de décision client, signatures et règlements"
+          title="Cycle devis → facture"
+          note="Une seule saisie, puis des actions guidées jusqu’au règlement"
         >
+          <div className="document-flow">
+            <div><span>1</span><b>Préparer le devis</b><small>{quotes.filter((row) => row.status === "draft").length} brouillon(s)</small></div>
+            <div><span>2</span><b>Partager & faire valider</b><small>{quotes.filter((row) => row.status === "sent").length} en attente</small></div>
+            <div className={acceptedToInvoice.length ? "needs-action" : ""}><span>3</span><b>Facturer en un clic</b><small>{acceptedToInvoice.length} à traiter</small></div>
+            <div><span>4</span><b>Encaisser</b><small>{unpaidInvoices.length} facture(s) ouverte(s)</small></div>
+          </div>
+          <div className="document-filters" aria-label="Filtrer les documents">
+            {[["action", `À traiter (${acceptedToInvoice.length + unpaidInvoices.length})`], ["quote", `Devis (${quotes.length})`], ["invoice", `Factures (${invoices.length})`], ["all", "Tous"]].map(([id, label]) => <button key={id} className={documentFilter === id ? "active" : ""} onClick={() => setDocumentFilter(id)}>{label}</button>)}
+          </div>
           <DataTable
             query={query}
-            rows={store.documents as unknown as Row[]}
-            empty="Aucun document"
+            rows={documentRows as unknown as Row[]}
+            empty={documentFilter === "action" ? "Aucune action en attente" : "Aucun document"}
           >
             <Col
               title="Document"
@@ -1742,8 +1785,12 @@ function Sales({
               )}
             />
             <Col
-              title="Type"
-              render={(r) => (r.kind === "invoice" ? "Facture" : "Devis")}
+              title="Client"
+              render={(r) =>
+                byId(store.clients, r.clientId)?.company ||
+                byId(store.clients, r.clientId)?.name ||
+                "—"
+              }
             />
             <Col
               title="Montant"
@@ -1756,41 +1803,32 @@ function Sales({
                         (line) => line.documentId === r.id,
                       ).length
                     }{" "}
-                    ligne(s)
+                    ligne(s){Number(r.depositPercent) > 0 ? ` · acompte ${r.depositPercent}%` : ""}
                   </small>
                 </>
               )}
             />
-            <Col title="Acompte" render={(r) => `${r.depositPercent}%`} />
             <Col
               title="Statut"
-              render={(r) => (
-                <Status
-                  value={r.status}
-                  options={workflow.documents}
-                  change={(status) =>
-                    post({ action: "updateDocumentStatus", id: r.id, status })
-                  }
-                />
-              )}
+              render={(r) => <Badge value={r.status} />}
             />
             <Col
-              title="Diffusion"
-              render={(r) =>
-                r.kind === "quote" ? (
-                  <div className="row-actions document-share">
-                    <button
-                      className="text-action"
-                      onClick={() =>
-                        navigator.clipboard.writeText(
-                          `${location.origin}/quote/${r.paymentToken}`,
-                        )
-                      }
-                    >
-                      Copier
-                    </button>
+              title="Action suivante"
+              render={(r) => {
+                const generatedInvoice = invoices.find(
+                  (invoice) => invoice.sourceDocumentId === r.id,
+                );
+                if (r.kind === "quote" && r.status === "accepted" && !generatedInvoice)
+                  return <button className="document-primary-action" onClick={() => post({ action: "convertDocumentToInvoice", documentId: r.id })}>Créer la facture →</button>;
+                if (r.kind === "quote" && generatedInvoice)
+                  return <span className="document-complete">✓ {generatedInvoice.number} créée</span>;
+                if (r.kind === "quote" && ["draft", "sent"].includes(String(r.status)))
+                  return (
+                    <div className="row-actions document-share">
+                      <button className="document-primary-action" onClick={() => void shareQuote(r)}>Copier le lien</button>
                     <a
                       className="text-action"
+                      onClick={() => r.status === "draft" && void post({ action: "updateDocumentStatus", id: r.id, status: "sent" })}
                       href={`mailto:${byId(store.clients, r.clientId)?.email || ""}?subject=${encodeURIComponent(`Devis EEG ${r.number}`)}&body=${encodeURIComponent(quoteMessage(r))}`}
                     >
                       E-mail
@@ -1802,20 +1840,13 @@ function Sales({
                     >
                       WhatsApp
                     </a>
-                  </div>
-                ) : (
-                  <button
-                    className="text-action"
-                    onClick={() =>
-                      navigator.clipboard.writeText(
-                        `${location.origin}/pay/${r.paymentToken}`,
-                      )
-                    }
-                  >
-                    Lien paiement
-                  </button>
-                )
-              }
+                    </div>
+                  );
+                if (r.kind === "invoice" && r.status !== "paid")
+                  return <button className="document-primary-action" onClick={() => void shareInvoice(r)}>Copier le lien de paiement</button>;
+                if (r.status === "paid") return <span className="document-complete">✓ Réglée</span>;
+                return <span className="document-complete">Classé</span>;
+              }}
             />
           </DataTable>
         </Panel>
@@ -4607,9 +4638,9 @@ function formConfigs(s: Store): Record<string, FormConfig> {
       ],
     },
     document: {
-      title: "Nouveau devis ou facture",
+      title: "Nouveau devis",
       action: "createDocument",
-      submit: "Devis / facture",
+      submit: "Devis",
       fields: [
         select(
           "kind",
@@ -5125,7 +5156,7 @@ function QuoteModal({
     );
     const ok = await post({
       action: "createDetailedDocument",
-      kind: data.kind,
+      kind: "quote",
       clientId: data.clientId,
       dealId: data.dealId,
       title: data.title,
@@ -5147,23 +5178,16 @@ function QuoteModal({
         <header>
           <div>
             <small>WORKFLOW COMMERCIAL EEG</small>
-            <h2>Créer un devis détaillé</h2>
+            <h2>Préparer un devis</h2>
             <p>
-              Le lien client permettra l’acceptation signée ou le refus, puis
-              créera automatiquement l’intervention.
+              Saisissez une seule fois les prestations. Après acceptation, la
+              facture reprendra automatiquement toutes ces informations.
             </p>
           </div>
           <button onClick={close}>×</button>
         </header>
         <form onSubmit={submit} className="crm-form quote-form">
           <div className="quote-form-meta">
-            <label>
-              Type
-              <select name="kind" defaultValue="quote">
-                <option value="quote">Devis client</option>
-                <option value="invoice">Facture</option>
-              </select>
-            </label>
             <label>
               Contact client
               <select
@@ -5330,8 +5354,8 @@ function QuoteModal({
           </div>
           <button className="submit" disabled={busy || subtotal <= 0}>
             {busy
-              ? "Création et sécurisation…"
-              : "Créer le devis et son portail client"}
+              ? "Création…"
+              : "Créer le devis"}
           </button>
         </form>
       </section>
