@@ -1,6 +1,12 @@
 export type QueuedOperation = { id: string; endpoint?: string; payload: Record<string, unknown>; queuedAt: string };
 
 const key = "eeg-offline-operations";
+const changedEvent = "eeg-offline-queue-changed";
+
+function announce(count: number) {
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new CustomEvent(changedEvent, { detail: { count } }));
+}
 
 export function queuedOperations(): QueuedOperation[] {
   if (typeof window === "undefined") return [];
@@ -11,7 +17,16 @@ export function queueOperation(payload: Record<string, unknown>, endpoint = "/ap
   const queue = queuedOperations();
   queue.push({ id: crypto.randomUUID(), endpoint, payload, queuedAt: new Date().toISOString() });
   localStorage.setItem(key, JSON.stringify(queue.slice(-100)));
-  return queue.length;
+  const count = Math.min(queue.length, 100);
+  announce(count);
+  if ("serviceWorker" in navigator)
+    void navigator.serviceWorker.ready.then((registration) => {
+      const backgroundSync = registration as ServiceWorkerRegistration & {
+        sync?: { register: (tag: string) => Promise<void> };
+      };
+      return backgroundSync.sync?.register("eeg-offline-sync");
+    }).catch(() => undefined);
+  return count;
 }
 
 export async function flushOperations() {
@@ -26,5 +41,8 @@ export async function flushOperations() {
     } catch { remaining.push(operation); }
   }
   localStorage.setItem(key, JSON.stringify(remaining));
+  announce(remaining.length);
   return { synced, pending: remaining.length };
 }
+
+export const offlineQueueChangedEvent = changedEvent;

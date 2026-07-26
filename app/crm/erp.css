@@ -2575,3 +2575,135 @@
   .proc-control-list article { grid-template-columns:auto minmax(0,1fr); }
   .proc-control-list article > :last-child { grid-column:2; }
 }
+
+/* PWA terrain */
+.terrain-command {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  margin:-8px 0 22px;
+  border:1px solid #d7dfe3;
+  border-left:4px solid #25825b;
+  border-radius:6px;
+  background:#fff;
+  padding:11px 13px;
+  box-shadow:0 8px 22px #25313a0a;
+}
+.terrain-command.offline { border-left-color:#bd711e; background:#fffaf1; }
+.terrain-command-state { display:flex; min-width:0; align-items:center; gap:10px; }
+.terrain-command-state > span {
+  display:grid;
+  width:32px;
+  height:32px;
+  flex:0 0 auto;
+  place-items:center;
+  border-radius:50%;
+  background:#e0f2e9;
+  color:#15764d;
+  font-weight:900;
+}
+.terrain-command.offline .terrain-command-state > span { background:#fff0dc; color:#95580e; }
+.terrain-command-state > div { display:flex; min-width:0; flex-direction:column; gap:3px; }
+.terrain-command-state b { color:#2d3e48; font-size:9px; }
+.terrain-command-state small { color:#748188; font-size:7px; line-height:1.35; }
+.terrain-command-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.terrain-command-actions button {
+  min-height:36px;
+  border:1px solid #d6b4ba;
+  border-radius:4px;
+  background:#fff;
+  padding:8px 11px;
+  color:var(--eeg-red);
+  font-size:7px;
+  font-weight:900;
+  cursor:pointer;
+}
+.terrain-command-actions button:last-child { border-color:var(--eeg-red); background:var(--eeg-red); color:#fff; }
+.terrain-command-actions button:disabled { cursor:not-allowed; opacity:.5; }
+.terrain-bottom-nav { display:none; }
+
+@media (max-width:900px) {
+  .erp-shell,
+  .erp-shell.erp-collapsed { display:block; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+  .erp-side { display:none; }
+  .erp-main { min-height:100dvh; }
+  .terrain-command { margin-top:-7px; }
+  .terrain-bottom-nav {
+    position:fixed;
+    z-index:90;
+    right:0;
+    bottom:0;
+    left:0;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    border-top:1px solid #d2d8dc;
+    background:#fffffff5;
+    padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    box-shadow:0 -8px 30px #26343e1c;
+    backdrop-filter:blur(14px);
+  }
+  .terrain-bottom-nav button {
+    position:relative;
+    display:flex;
+    min-width:0;
+    min-height:54px;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    border:0;
+    border-radius:7px;
+    background:transparent;
+    color:#67747c;
+  }
+  .terrain-bottom-nav button.active { background:#f7e8ea; color:var(--eeg-red); }
+  .terrain-bottom-nav button.pending { color:#a86513; }
+  .terrain-bottom-nav button:disabled { opacity:.55; }
+  .terrain-bottom-nav button > span { font-size:17px; font-weight:900; line-height:1; }
+  .terrain-bottom-nav button > small {
+    overflow:hidden;
+    max-width:100%;
+    font-size:6px;
+    font-weight:900;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+}
+
+@media (max-width:560px) {
+  .erp-main { padding:20px 12px calc(86px + env(safe-area-inset-bottom)); }
+  .erp-main > .erp-topbar {
+    top:0;
+    margin:-20px -12px 14px;
+    padding:calc(8px + env(safe-area-inset-top)) 12px 9px;
+  }
+  .terrain-command {
+    align-items:stretch;
+    flex-direction:column;
+    gap:10px;
+    margin-bottom:16px;
+  }
+  .terrain-command-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .terrain-command-actions button { min-height:44px; }
+  .terrain-command-actions button:first-child:nth-last-child(3) { grid-column:1/-1; }
+  .erp-context-actions { width:100%; }
+  .erp-context-actions button { min-height:44px; }
+  .erp-shell input:not([type="range"]):not([type="checkbox"]),
+  .erp-shell select,
+  .erp-shell textarea,
+  .erp-shell .text-action,
+  .erp-shell .status-select { min-height:44px; font-size:16px; }
+  .erp-shell .text-action { display:inline-flex; align-items:center; }
+  .modal-bg,.dossier-bg { padding:0; align-items:stretch; }
+  .erp-modal,.company-dossier { width:100%; min-height:100dvh; }
+}
+
+@media (display-mode:standalone) {
+  .erp-main > .erp-topbar { padding-top:calc(9px + env(safe-area-inset-top)); }
+  .terrain-command-state b::after {
+    content:" · application installée";
+    color:#15764d;
+    font-weight:700;
+  }
+}

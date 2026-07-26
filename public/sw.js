@@ -1,29 +1,123 @@
-const VERSION = "eeg-erp-v11";
-const SHELL = ["/assets/exploit-logo-transparent.png", "/manifest.webmanifest", "/favicon.svg"];
+const VERSION = "eeg-terrain-v12";
+const APP_CACHE = `${VERSION}-app`;
+const DATA_CACHE = `${VERSION}-data`;
+const CORE = [
+  "/offline.html",
+  "/manifest.webmanifest",
+  "/assets/eeg-terrain-192.png",
+  "/assets/eeg-terrain-512.png",
+  "/assets/exploit-logo-transparent.png",
+];
 
-self.addEventListener("install", event => {
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(APP_CACHE)
+      .then((cache) => cache.addAll(CORE))
+      .then(() => self.skipWaiting()),
+  );
 });
 
-self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== VERSION).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("eeg-") && ![APP_CACHE, DATA_CACHE].includes(key))
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
 });
 
-self.addEventListener("fetch", event => {
-  const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
-  const url = new URL(request.url);
-  if (url.pathname.startsWith("/api/")) {
-    event.respondWith(fetch(request).then(response => {
-      const publicEquipmentSummary = /^\/api\/public\/equipment\/[^/]+$/.test(url.pathname);
-      const publicEquipmentQr = /^\/api\/public\/equipment\/[^/]+\/qr$/.test(url.pathname);
-      if (response.ok && (url.pathname === "/api/erp" || url.pathname === "/api/erp/assets" || publicEquipmentSummary || publicEquipmentQr)) caches.open(VERSION).then(cache => cache.put(request, response.clone()));
+const cacheableApi = (pathname) =>
+  pathname === "/api/erp" ||
+  pathname === "/api/erp/assets" ||
+  /^\/api\/public\/equipment\/[^/]+(?:\/qr)?$/.test(pathname);
+
+async function networkFirst(request, cacheName, fallback) {
+  const cache = await caches.open(cacheName);
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    return response;
+  } catch {
+    return (await cache.match(request)) || (fallback ? await caches.match(fallback) : undefined);
+  }
+}
+
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(APP_CACHE);
+  const cached = await cache.match(request);
+  const network = fetch(request)
+    .then(async (response) => {
+      if (response.ok) await cache.put(request, response.clone());
       return response;
-    }).catch(async () => (await caches.match(request)) || new Response(JSON.stringify({ error: "Hors ligne" }), { status: 503, headers: { "Content-Type": "application/json" } })));
+    })
+    .catch(() => undefined);
+  return cached || network || caches.match("/offline.html");
+}
+
+async function navigationNetworkFirst(request) {
+  const cache = await caches.open(APP_CACHE);
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    return response;
+  } catch {
+    const exact = await cache.match(request);
+    if (exact) return exact;
+    const candidates = await cache.keys();
+    const erpShell = candidates.find(
+      (candidate) => new URL(candidate.url).pathname === "/erp",
+    );
+    return (erpShell && await cache.match(erpShell)) || caches.match("/offline.html");
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  if (url.pathname.startsWith("/api/")) {
+    if (!cacheableApi(url.pathname)) return;
+    event.respondWith(
+      networkFirst(request, DATA_CACHE).then(
+        (response) =>
+          response ||
+          new Response(JSON.stringify({ error: "Données indisponibles hors ligne" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
     return;
   }
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
-    if (response.ok) caches.open(VERSION).then(cache => cache.put(request, response.clone()));
-    return response;
-  }).catch(() => caches.match("/erp"))));
+
+  if (request.mode === "navigate") {
+    event.respondWith(navigationNetworkFirst(request));
+    return;
+  }
+
+  if (["script", "style", "image", "font"].includes(request.destination))
+    event.respondWith(staleWhileRevalidate(request));
+});
+
+self.addEventListener("sync", (event) => {
+  if (event.tag !== "eeg-offline-sync") return;
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) =>
+        Promise.all(clients.map((client) => client.postMessage({ type: "EEG_SYNC_REQUEST" }))),
+      ),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });

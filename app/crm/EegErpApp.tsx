@@ -13,6 +13,7 @@ import {
 } from "react";
 import {
   flushOperations,
+  offlineQueueChangedEvent,
   queueOperation,
   queuedOperations,
 } from "../../lib/offline";
@@ -79,6 +80,10 @@ type TenantOption = {
   category: string;
   industry: string;
   status: string;
+};
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 type Store = {
   companies: Row[];
@@ -556,6 +561,10 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [error, setError] = useState("");
   const [online, setOnline] = useState(true);
   const [pending, setPending] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSync, setLastSync] = useState("");
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(false);
   const [fieldRecord, setFieldRecord] = useState<Row | null>(null);
   const [companyRecord, setCompanyRecord] = useState<Row | null>(null);
   const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
@@ -563,45 +572,116 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [quoteTitle, setQuoteTitle] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    const tenantQuery = tenantId
-      ? `?tenantId=${encodeURIComponent(tenantId)}`
-      : "";
-    const r = await fetch(`/api/erp${tenantQuery}`, { cache: "no-store" });
-    const b = await r.json();
-    if (r.ok) {
-      setStore(b);
-      setError("");
+    try {
+      const tenantQuery = tenantId
+        ? `?tenantId=${encodeURIComponent(tenantId)}`
+        : "";
+      const r = await fetch(`/api/erp${tenantQuery}`, { cache: "no-store" });
+      const b = await r.json();
+      if (r.ok) {
+        setStore(b);
+        setError("");
+      } else setError(b.error || "Chargement impossible");
+    } catch {
+      setOnline(false);
+      setError(
+        "Mode hors ligne actif. Les dernières données disponibles restent affichées.",
+      );
+    } finally {
+      setLoading(false);
     }
-    else setError(b.error || "Chargement impossible");
-    setLoading(false);
   }, [tenantId]);
+  const syncOffline = useCallback(async () => {
+    if (!navigator.onLine) {
+      setOnline(false);
+      return;
+    }
+    setSyncing(true);
+    setOnline(true);
+    try {
+      const result = await flushOperations();
+      setPending(result.pending);
+      await load();
+      setLastSync(
+        new Intl.DateTimeFormat("fr", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date()),
+      );
+    } finally {
+      setSyncing(false);
+    }
+  }, [load]);
   useEffect(() => {
     const initial = setTimeout(() => void load(), 0);
     return () => clearTimeout(initial);
   }, [load]);
   useEffect(() => {
-    const sync = async () => {
-      setOnline(true);
-      const result = await flushOperations();
-      setPending(result.pending);
-      if (result.synced) await load();
+    const params = new URLSearchParams(window.location.search);
+    const requestedModule = params.get("module");
+    if (requestedModule && modules.some(([id]) => id === requestedModule)) {
+      setModule(requestedModule);
+      setView("overview");
+    }
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      ("standalone" in navigator &&
+        Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+    setInstalled(standalone);
+    const promptInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
     };
+    const installedApp = () => {
+      setInstalled(true);
+      setInstallPrompt(null);
+    };
+    const onlineAgain = () => void syncOffline();
     const offline = () => setOnline(false);
-    window.addEventListener("online", sync);
+    const queueChanged = (event: Event) =>
+      setPending(
+        Number((event as CustomEvent<{ count: number }>).detail?.count || 0),
+      );
+    const serviceWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === "EEG_SYNC_REQUEST") void syncOffline();
+    };
+    window.addEventListener("beforeinstallprompt", promptInstall);
+    window.addEventListener("appinstalled", installedApp);
+    window.addEventListener("online", onlineAgain);
     window.addEventListener("offline", offline);
+    window.addEventListener(offlineQueueChangedEvent, queueChanged);
+    navigator.serviceWorker?.addEventListener("message", serviceWorkerMessage);
     const initial = setTimeout(() => {
       setOnline(navigator.onLine);
       setPending(queuedOperations().length);
-      if ("serviceWorker" in navigator)
-        void navigator.serviceWorker.register("/sw.js");
-      if (navigator.onLine) void sync();
+      if ("serviceWorker" in navigator) {
+        void navigator.serviceWorker.register("/sw.js").then((registration) => {
+          void registration.update();
+          if (registration.waiting)
+            registration.waiting.postMessage({ type: "SKIP_WAITING" });
+        });
+      }
+      if (navigator.onLine) void syncOffline();
     }, 0);
     return () => {
       clearTimeout(initial);
-      window.removeEventListener("online", sync);
+      window.removeEventListener("beforeinstallprompt", promptInstall);
+      window.removeEventListener("appinstalled", installedApp);
+      window.removeEventListener("online", onlineAgain);
       window.removeEventListener("offline", offline);
+      window.removeEventListener(offlineQueueChangedEvent, queueChanged);
+      navigator.serviceWorker?.removeEventListener(
+        "message",
+        serviceWorkerMessage,
+      );
     };
-  }, [load]);
+  }, [syncOffline]);
+  async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") setInstallPrompt(null);
+  }
   async function post(payload: Record<string, unknown>) {
     setError("");
     const scopedPayload = store.scope.activeCompanyId
@@ -614,6 +694,17 @@ export default function EegErpApp({ userName }: { userName: string }) {
           tenantScopeId: store.scope.activeCompanyId,
         }
       : payload;
+    const saveOffline = () => {
+      const count = queueOperation(scopedPayload);
+      setPending(count);
+      setOnline(false);
+      setError(
+        "Saisie enregistrée sur cet appareil. Synchronisation automatique au retour du réseau.",
+      );
+      setModal(null);
+      return true;
+    };
+    if (!navigator.onLine) return saveOffline();
     try {
       const r = await fetch("/api/erp", {
         method: "POST",
@@ -629,14 +720,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
       setModal(null);
       return true;
     } catch {
-      const count = queueOperation(scopedPayload);
-      setPending(count);
-      setOnline(false);
-      setError(
-        "Opération enregistrée hors ligne. Elle sera synchronisée automatiquement.",
-      );
-      setModal(null);
-      return true;
+      return saveOffline();
     }
   }
   const config = useMemo(() => formConfigs(store), [store]);
@@ -758,6 +842,42 @@ export default function EegErpApp({ userName }: { userName: string }) {
           <NotificationCenter tenantId={store.scope.activeCompanyId} />
           <span className="erp-avatar" title={userName}>{initials}</span>
         </header>
+        <section
+          className={`terrain-command ${online ? "online" : "offline"}`}
+          aria-live="polite"
+        >
+          <div className="terrain-command-state">
+            <span>{online ? "✓" : "↯"}</span>
+            <div>
+              <b>{online ? "Terrain connecté" : "Mode hors ligne"}</b>
+              <small>
+                {pending
+                  ? `${pending} saisie${pending > 1 ? "s" : ""} en attente`
+                  : lastSync
+                    ? `Données synchronisées à ${lastSync}`
+                    : "Prêt pour les opérations terrain"}
+              </small>
+            </div>
+          </div>
+          <div className="terrain-command-actions">
+            {installPrompt && !installed && (
+              <button type="button" onClick={() => void installApp()}>
+                Installer l’application
+              </button>
+            )}
+            <button
+              type="button"
+              className="terrain-sync"
+              disabled={!online || syncing}
+              onClick={() => void syncOffline()}
+            >
+              {syncing ? "Synchronisation…" : pending ? `Synchroniser (${pending})` : "Actualiser"}
+            </button>
+            <button type="button" onClick={() => navigate("field")}>
+              Mes interventions
+            </button>
+          </div>
+        </section>
         <section className="erp-context-header">
           <div>
             <small>EXPLOIT ENGINEERING GROUP</small>
@@ -808,6 +928,33 @@ export default function EegErpApp({ userName }: { userName: string }) {
           />
         )}
       </section>
+      <nav className="terrain-bottom-nav" aria-label="Navigation terrain">
+        {[
+          ["home", "⌂", "Accueil"],
+          ["field", "⌖", "Interventions"],
+          ["maintenance", "⚙", "Équipements"],
+          ["support", "!", "Incidents"],
+        ].map(([id, icon, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={module === id ? "active" : ""}
+            onClick={() => navigate(id)}
+          >
+            <span>{icon}</span>
+            <small>{label}</small>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={pending ? "pending" : ""}
+          disabled={!online || syncing}
+          onClick={() => void syncOffline()}
+        >
+          <span>{pending || "↻"}</span>
+          <small>{syncing ? "Envoi…" : "Sync"}</small>
+        </button>
+      </nav>
       {modal === "document" && (
         <QuoteModal
           store={store}
