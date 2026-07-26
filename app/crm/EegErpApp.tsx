@@ -1778,10 +1778,16 @@ function Sales({
             <Col
               title="Document"
               render={(r) => (
-                <>
+                <a
+                  className="document-link"
+                  href={`/${r.kind === "invoice" ? "pay" : "quote"}/${r.paymentToken}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Voir ${r.kind === "invoice" ? "la facture" : "le devis"} ${r.number}`}
+                >
                   <b>{r.number}</b>
                   <small>{r.title}</small>
-                </>
+                </a>
               )}
             />
             <Col
@@ -1825,7 +1831,8 @@ function Sales({
                 if (r.kind === "quote" && ["draft", "sent"].includes(String(r.status)))
                   return (
                     <div className="row-actions document-share">
-                      <button className="document-primary-action" onClick={() => void shareQuote(r)}>Copier le lien</button>
+                      <a className="document-primary-action" href={`/quote/${r.paymentToken}`} target="_blank" rel="noreferrer">Voir le devis</a>
+                      <button className="text-action" onClick={() => void shareQuote(r)}>Copier le lien</button>
                     <a
                       className="text-action"
                       onClick={() => r.status === "draft" && void post({ action: "updateDocumentStatus", id: r.id, status: "sent" })}
@@ -1843,8 +1850,8 @@ function Sales({
                     </div>
                   );
                 if (r.kind === "invoice" && r.status !== "paid")
-                  return <button className="document-primary-action" onClick={() => void shareInvoice(r)}>Copier le lien de paiement</button>;
-                if (r.status === "paid") return <span className="document-complete">✓ Réglée</span>;
+                  return <div className="row-actions document-share"><a className="document-primary-action" href={`/pay/${r.paymentToken}`} target="_blank" rel="noreferrer">Voir la facture</a><button className="text-action" onClick={() => void shareInvoice(r)}>Copier le lien</button></div>;
+                if (r.status === "paid") return <div className="row-actions document-share"><a className="document-primary-action" href={`/pay/${r.paymentToken}`} target="_blank" rel="noreferrer">Voir la facture</a><span className="document-complete">✓ Réglée</span></div>;
                 return <span className="document-complete">Classé</span>;
               }}
             />
@@ -3597,7 +3604,12 @@ function CompanyDossier({
               <ul>
                 {documents.map((document) => (
                   <li key={document.id}>
-                    <div>
+                    <a
+                      className="document-link"
+                      href={`/${document.kind === "invoice" ? "pay" : "quote"}/${document.paymentToken}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       <b>
                         {document.number} · {document.title}
                       </b>
@@ -3605,30 +3617,26 @@ function CompanyDossier({
                         {document.kind === "invoice" ? "Facture" : "Devis"} ·{" "}
                         {money(document.totalXof)}
                       </small>
-                    </div>
+                    </a>
                     <div className="row-actions">
                       <Badge value={document.status} />
-                      {document.kind === "quote" && (
-                        <button
-                          className="text-action"
-                          onClick={() =>
-                            navigator.clipboard.writeText(
-                              `${location.origin}/quote/${document.paymentToken}`,
-                            )
-                          }
-                        >
-                          Portail devis
-                        </button>
-                      )}
+                      <a
+                        className="document-primary-action"
+                        href={`/${document.kind === "invoice" ? "pay" : "quote"}/${document.paymentToken}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {document.kind === "invoice" ? "Voir la facture" : "Voir le devis"}
+                      </a>
                       <button
                         className="text-action"
                         onClick={() =>
                           navigator.clipboard.writeText(
-                            `${location.origin}/pay/${document.paymentToken}`,
+                            `${location.origin}/${document.kind === "invoice" ? "pay" : "quote"}/${document.paymentToken}`,
                           )
                         }
                       >
-                        Lien paiement
+                        Copier le lien
                       </button>
                     </div>
                   </li>
