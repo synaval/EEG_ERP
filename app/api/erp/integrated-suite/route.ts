@@ -15,22 +15,24 @@ const ref=(prefix:string)=>`${prefix}-${new Date().getFullYear()}-${String(Date.
 
 async function tenant(request:Request,write=false){
   const session=await getErpSession(); if(!session)return {error:fail("Accès refusé",403)};
-  const id=Number(new URL(request.url).searchParams.get("tenantId"))||null;
+  const params=new URL(request.url).searchParams;
+  const id=Number(params.get("tenantId"))||null;
+  const domain=params.get("domain")==="hr"?"hr":"hse";
   const scope=resolveTenantScope(session,id);
   if(!scope.valid||!scope.activeCompanyId)return {error:fail("Sélectionnez un tenant",400)};
-  const permissions=write?["hse.write","hr.write"]:["hse.read","hr.read"];
-  if(!session.isSuperAdmin&&!permissions.some(permission=>canAccessCompany(session,scope.activeCompanyId!,permission)))return {error:fail("Droit HSE ou RH requis",403)};
-  return {session,companyId:scope.activeCompanyId};
+  const permission=`${domain}.${write?"write":"read"}`;
+  if(!session.isSuperAdmin&&!canAccessCompany(session,scope.activeCompanyId,permission))return {error:fail(`Droit ${domain.toUpperCase()} requis`,403)};
+  return {session,companyId:scope.activeCompanyId,domain};
 }
 
 export async function GET(request:Request){
-  const scoped=await tenant(request);if(scoped.error)return scoped.error;const companyId=scoped.companyId!;const db=getDb();
+  const scoped=await tenant(request);if(scoped.error)return scoped.error;const companyId=scoped.companyId!;const domain=scoped.domain!;const db=getDb();
   const profiles=await db.select().from(hrProfiles).where(eq(hrProfiles.companyId,companyId));
   const employeeIds=profiles.map(x=>x.employeeId);
   const [hse,hr,workflows,history,sites,zones,departments,processes,activities,assets,risks,people]=await Promise.all([
-    db.select().from(integratedHseRecords).where(eq(integratedHseRecords.companyId,companyId)).orderBy(desc(integratedHseRecords.id)),
-    db.select().from(hrLifecycleRecords).where(eq(hrLifecycleRecords.companyId,companyId)).orderBy(desc(hrLifecycleRecords.id)),
-    db.select().from(businessWorkflowInstances).where(eq(businessWorkflowInstances.companyId,companyId)).orderBy(desc(businessWorkflowInstances.id)),
+    domain==="hse"?db.select().from(integratedHseRecords).where(eq(integratedHseRecords.companyId,companyId)).orderBy(desc(integratedHseRecords.id)):Promise.resolve([]),
+    domain==="hr"?db.select().from(hrLifecycleRecords).where(eq(hrLifecycleRecords.companyId,companyId)).orderBy(desc(hrLifecycleRecords.id)):Promise.resolve([]),
+    db.select().from(businessWorkflowInstances).where(and(eq(businessWorkflowInstances.companyId,companyId),eq(businessWorkflowInstances.targetType,domain==="hr"?"hr_record":"hse_record"))).orderBy(desc(businessWorkflowInstances.id)),
     db.select().from(businessWorkflowHistory).where(eq(businessWorkflowHistory.companyId,companyId)).orderBy(desc(businessWorkflowHistory.id)),
     db.select().from(clientSites).where(eq(clientSites.companyId,companyId)),db.select().from(hseZones).where(eq(hseZones.companyId,companyId)),
     db.select().from(companyDepartments).where(eq(companyDepartments.companyId,companyId)),db.select().from(managementProcesses).where(eq(managementProcesses.companyId,companyId)),
@@ -41,21 +43,24 @@ export async function GET(request:Request){
 }
 
 export async function POST(request:Request){
-  const scoped=await tenant(request,true);if(scoped.error)return scoped.error;const companyId=scoped.companyId!;const session=scoped.session!;const db=getDb();
+  const scoped=await tenant(request,true);if(scoped.error)return scoped.error;const companyId=scoped.companyId!;const domain=scoped.domain!;const session=scoped.session!;const db=getDb();
   const p=await request.json() as Record<string,unknown>;const action=clean(p.action,60);const actor=session.user.displayName;
   if(action==="createHseRecord"){
+    if(domain!=="hse")return fail("Action HSE interdite dans le domaine RH",403);
     const recordType=allowed(p.recordType,["risk_assessment","inspection","permit_to_work","loto","jsa","toolbox_talk","safety_observation","chemical","ppe","emergency_test","environment","contractor_induction"],"inspection");
     const [row]=await db.insert(integratedHseRecords).values({companyId,recordType,code:clean(p.code,80)||ref("HSE"),title:clean(p.title,240),siteId:num(p.siteId),zoneId:num(p.zoneId),processId:num(p.processId),departmentId:num(p.departmentId),activityId:num(p.activityId),assetId:num(p.assetId),criticalRiskId:num(p.criticalRiskId),owner:clean(p.owner,160),severity:allowed(p.severity,["low","medium","high","critical"],"medium"),status:"open",dueDate:clean(p.dueDate,40),description:clean(p.description),requirementsJson:JSON.stringify({stopWork:p.stopWork==="on",evidenceRequired:true}),evidence:clean(p.evidence),createdBy:actor,updatedAt:new Date().toISOString()}).returning();
     await db.insert(businessWorkflowInstances).values({companyId,targetType:"hse_record",targetId:row.id,workflowCode:`hse_${recordType}`,currentStep:"submitted",status:"open",assignee:row.owner,slaDueAt:row.dueDate,priority:row.severity,createdBy:actor});
     return Response.json({row},{status:201});
   }
   if(action==="createEmployee"){
+    if(domain!=="hr")return fail("Action RH interdite dans le domaine HSE",403);
     const employeeNumber=clean(p.employeeNumber,80),fullName=clean(p.fullName,200);if(!employeeNumber||!fullName)return fail("Matricule et nom obligatoires");
     const [person]=await db.insert(employees).values({employeeNumber,fullName,jobTitle:clean(p.jobTitle,160),department:clean(p.department,160),email:clean(p.email,200),phone:clean(p.phone,80),qualification:clean(p.qualification,500),status:"active"}).returning();
     await db.insert(hrProfiles).values({companyId,employeeId:person.id,siteId:num(p.siteId),departmentId:num(p.departmentId),processId:num(p.processId),hireDate:clean(p.hireDate,40),emergencyContact:clean(p.emergencyContact,240),skillsSummary:clean(p.qualification,1000),medicalFitness:"not_assessed",updatedAt:new Date().toISOString()});
     return Response.json({person},{status:201});
   }
   if(action==="createHrRecord"){
+    if(domain!=="hr")return fail("Action RH interdite dans le domaine HSE",403);
     const employeeId=num(p.employeeId);const recordType=allowed(p.recordType,["contract","attendance","leave","recruitment","onboarding","offboarding","skill","training","performance","medical_visit","authorization"],"onboarding");
     if(employeeId){const profile=await db.select().from(hrProfiles).where(and(eq(hrProfiles.companyId,companyId),eq(hrProfiles.employeeId,employeeId))).limit(1);if(!profile.length)return fail("Collaborateur hors du tenant",403)}
     const [row]=await db.insert(hrLifecycleRecords).values({companyId,employeeId,recordType,reference:clean(p.reference,80)||ref("RH"),title:clean(p.title,240),status:"submitted",owner:clean(p.owner,160),startDate:clean(p.startDate,40),endDate:clean(p.endDate,40),expiryDate:clean(p.expiryDate,40),score:Number(p.score)||0,detailsJson:JSON.stringify({notes:clean(p.description),renewalRequired:Boolean(p.expiryDate)}),evidence:clean(p.evidence),createdBy:actor,updatedAt:new Date().toISOString()}).returning();
@@ -64,7 +69,7 @@ export async function POST(request:Request){
   }
   if(action==="transitionWorkflow"){
     const workflowId=num(p.workflowId);if(!workflowId)return fail("Workflow obligatoire");
-    const [flow]=await db.select().from(businessWorkflowInstances).where(and(eq(businessWorkflowInstances.id,workflowId),eq(businessWorkflowInstances.companyId,companyId))).limit(1);if(!flow)return fail("Workflow hors du tenant",403);
+    const [flow]=await db.select().from(businessWorkflowInstances).where(and(eq(businessWorkflowInstances.id,workflowId),eq(businessWorkflowInstances.companyId,companyId),eq(businessWorkflowInstances.targetType,domain==="hr"?"hr_record":"hse_record"))).limit(1);if(!flow)return fail("Workflow hors du tenant ou du domaine",403);
     const decision=allowed(p.decision,["approve","reject","return","close"],"approve");const toStep=decision==="approve"?"approved":decision==="close"?"closed":decision==="reject"?"rejected":"correction_required";const status=["approved","closed","rejected"].includes(toStep)?"closed":"open";
     await db.insert(businessWorkflowHistory).values({companyId,workflowInstanceId:flow.id,fromStep:flow.currentStep,toStep,decision,comment:clean(p.comment),actor});
     await db.update(businessWorkflowInstances).set({currentStep:toStep,status,updatedAt:new Date().toISOString()}).where(eq(businessWorkflowInstances.id,flow.id));
