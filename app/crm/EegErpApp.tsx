@@ -636,6 +636,15 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
   const [quoteDealId, setQuoteDealId] = useState<number | null>(null);
   const [quoteTitle, setQuoteTitle] = useState("");
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 900px)");
+    const adapt = (event: MediaQueryListEvent | MediaQueryList) => {
+      if (event.matches) setSidebarCollapsed(true);
+    };
+    adapt(media);
+    media.addEventListener("change", adapt);
+    return () => media.removeEventListener("change", adapt);
+  }, []);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -815,6 +824,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
     setModule(target);
     setView(target === "hse" ? "crm-overview" : "overview");
     setQuery("");
+    if (window.matchMedia("(max-width: 900px)").matches) setSidebarCollapsed(true);
     const parent = moduleGroups.find((group) => (group.ids as readonly string[]).includes(target));
     if (parent) setOpenGroups((current) => current.includes(parent.label) ? current : [...current, parent.label]);
   }, []);
@@ -827,6 +837,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
     setModule("hse");
     setView(targetView);
     setQuery("");
+    if (window.matchMedia("(max-width: 900px)").matches) setSidebarCollapsed(true);
     setOpenGroups((current) => current.includes("HSE") ? current : [...current, "HSE"]);
   };
   const changeTenant = (value: string) => {
