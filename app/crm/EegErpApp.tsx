@@ -22,6 +22,7 @@ import AssetManagement from "./AssetManagement";
 import StandardsCompliance from "./StandardsCompliance";
 import ProcurementCompliance from "./ProcurementCompliance";
 import CriticalRiskManagement from "./CriticalRiskManagement";
+import IntegratedManagementSuite from "./IntegratedManagementSuite";
 
 type Client = {
   id: number;
@@ -219,6 +220,14 @@ const modules = [
   ["support", "SAV", "!"],
   ["datahub", "Data Hub", "↻"],
   ["assistant", "EEG AI", "✦"],
+] as const;
+
+const moduleGroups = [
+  { label: "Pilotage", ids: ["home", "dashboard", "quality", "datahub", "assistant"] },
+  { label: "QHSE", ids: ["hse"] },
+  { label: "Opérations & actifs", ids: ["projects", "field", "maintenance", "production", "stock", "fleet"] },
+  { label: "Capital humain", ids: ["hr"] },
+  { label: "Gestion & support", ids: ["crm", "sales", "purchases", "finance", "support"] },
 ] as const;
 
 const tenantModuleIds = new Set([
@@ -458,12 +467,17 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
     hr: [
       { id: "overview", label: "Vue générale" },
       { id: "employees", label: "Collaborateurs", count: s.employees.length },
-      { id: "time", label: "Temps", count: s.timeEntries.length },
-      {
-        id: "leave",
-        label: "Congés",
-        count: s.leaveRequests.filter((row) => row.status === "pending").length,
-      },
+      { id: "contracts", label: "Contrats" },
+      { id: "attendance", label: "Temps & présence", count: s.timeEntries.length },
+      { id: "leave", label: "Congés & absences", count: s.leaveRequests.filter((row) => row.status === "pending").length },
+      { id: "recruitment", label: "Recrutement" },
+      { id: "onboarding", label: "Onboarding" },
+      { id: "offboarding", label: "Offboarding" },
+      { id: "skills", label: "Compétences" },
+      { id: "training", label: "Formations" },
+      { id: "performance", label: "Performance" },
+      { id: "medical", label: "Santé au travail" },
+      { id: "authorizations", label: "Habilitations" },
     ],
     quality: [
       {
@@ -496,6 +510,19 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       { id: "incident-reports", label: "Rapports d’enquête" },
       { id: "reference-system", label: "Référentiel opérationnel" },
       { id: "crm-actions", label: "Actions & Stop Work" },
+      { id: "hse-suite", label: "HSE Control Center" },
+      { id: "hse-risks", label: "Évaluation des risques" },
+      { id: "hse-inspections", label: "Inspections" },
+      { id: "hse-permits", label: "Permis de travail" },
+      { id: "hse-loto", label: "LOTO" },
+      { id: "hse-jsa", label: "JSA / Take 5" },
+      { id: "hse-talks", label: "Causeries" },
+      { id: "hse-observations", label: "Observations" },
+      { id: "hse-chemicals", label: "Produits chimiques" },
+      { id: "hse-ppe", label: "EPI" },
+      { id: "hse-emergency", label: "Urgences" },
+      { id: "hse-environment", label: "Environnement" },
+      { id: "hse-contractors", label: "Sous-traitants" },
       { id: "overview", label: "Registre HSE", count: s.hseEvents.length },
       {
         id: "critical",
@@ -789,17 +816,15 @@ export default function EegErpApp({ userName }: { userName: string }) {
           </div>
         </div>
         <nav>
-          {visibleModules.map(([id, name, icon]) => (
-            <button
-              key={id}
-              className={module === id ? "active" : ""}
-              onClick={() => navigate(id)}
-              title={name}
-            >
-              <span className="erp-nav-icon">{icon}</span>
-              <span className="erp-nav-label">{name}</span>
-            </button>
-          ))}
+          {moduleGroups.map((group) => {
+            const entries = visibleModules.filter(([id]) => (group.ids as readonly string[]).includes(id));
+            if (!entries.length) return null;
+            return <div className="erp-nav-group" key={group.label}><small>{group.label}</small>{entries.map(([id, name, icon]) => (
+              <button key={id} className={module === id ? "active" : ""} onClick={() => navigate(id)} title={name}>
+                <span className="erp-nav-icon">{icon}</span><span className="erp-nav-label">{name}</span>
+              </button>
+            ))}</div>;
+          })}
         </nav>
         <div className="crm-user">
           <small>SESSION SÉCURISÉE</small>
@@ -2670,6 +2695,8 @@ function Hr({
   post: Post;
   view: string;
 }) {
+  if (["overview", "employees", "contracts", "attendance", "leave", "recruitment", "onboarding", "offboarding", "skills", "training", "performance", "medical", "authorizations"].includes(view))
+    return <IntegratedManagementSuite domain="hr" view={view} companyId={store.scope.activeCompanyId} />;
   return (
     <Stack>
       {["overview", "employees"].includes(view) && (
@@ -2855,6 +2882,8 @@ function Hse({
   post: Post;
   view: string;
 }) {
+  if (view === "hse-suite" || view.startsWith("hse-"))
+    return <IntegratedManagementSuite domain="hse" view={view} companyId={store.scope.activeCompanyId} />;
   if (["crm-overview", "mue", "bowtie", "controls", "verify", "incident-register", "incident-reports", "reference-system", "crm-actions"].includes(view))
     return <CriticalRiskManagement view={view} companyId={store.scope.activeCompanyId} />;
   const rows =

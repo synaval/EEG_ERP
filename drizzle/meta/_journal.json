@@ -148,6 +148,13 @@
       "when": 1785774000000,
       "tag": "0020_mota_engil_client_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1785777600000,
+      "tag": "0021_integrated_hse_hr_workflows",
+      "breakpoints": true
     }
   ]
 }

@@ -678,6 +678,105 @@ export const incidentActions = sqliteTable("incident_actions", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const integratedHseRecords = sqliteTable("integrated_hse_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  recordType: text("record_type").notNull(),
+  code: text("code").notNull(),
+  title: text("title").notNull(),
+  siteId: integer("site_id").references(() => clientSites.id),
+  zoneId: integer("zone_id").references(() => hseZones.id),
+  processId: integer("process_id").references(() => managementProcesses.id),
+  departmentId: integer("department_id").references(() => companyDepartments.id),
+  activityId: integer("activity_id").references(() => hseActivities.id),
+  assetId: integer("asset_id").references(() => maintenanceAssets.id),
+  criticalRiskId: integer("critical_risk_id").references(() => criticalRisks.id),
+  owner: text("owner").notNull().default(""),
+  severity: text("severity").notNull().default("medium"),
+  status: text("status").notNull().default("draft"),
+  dueDate: text("due_date").notNull().default(""),
+  description: text("description").notNull().default(""),
+  requirementsJson: text("requirements_json").notNull().default("{}"),
+  evidence: text("evidence").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("integrated_hse_records_company_code_idx").on(table.companyId, table.code),
+  index("integrated_hse_records_company_type_idx").on(table.companyId, table.recordType),
+]);
+
+export const hrProfiles = sqliteTable("hr_profiles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  siteId: integer("site_id").references(() => clientSites.id),
+  departmentId: integer("department_id").references(() => companyDepartments.id),
+  processId: integer("process_id").references(() => managementProcesses.id),
+  managerEmployeeId: integer("manager_employee_id"),
+  employmentStatus: text("employment_status").notNull().default("active"),
+  hireDate: text("hire_date").notNull().default(""),
+  exitDate: text("exit_date").notNull().default(""),
+  emergencyContact: text("emergency_contact").notNull().default(""),
+  skillsSummary: text("skills_summary").notNull().default(""),
+  medicalFitness: text("medical_fitness").notNull().default("not_assessed"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("hr_profiles_company_employee_idx").on(table.companyId, table.employeeId),
+]);
+
+export const hrLifecycleRecords = sqliteTable("hr_lifecycle_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  employeeId: integer("employee_id").references(() => employees.id),
+  recordType: text("record_type").notNull(),
+  reference: text("reference").notNull(),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("draft"),
+  owner: text("owner").notNull().default(""),
+  startDate: text("start_date").notNull().default(""),
+  endDate: text("end_date").notNull().default(""),
+  expiryDate: text("expiry_date").notNull().default(""),
+  score: integer("score").notNull().default(0),
+  detailsJson: text("details_json").notNull().default("{}"),
+  evidence: text("evidence").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("hr_lifecycle_company_reference_idx").on(table.companyId, table.reference),
+  index("hr_lifecycle_company_type_idx").on(table.companyId, table.recordType),
+]);
+
+export const businessWorkflowInstances = sqliteTable("business_workflow_instances", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  targetType: text("target_type").notNull(),
+  targetId: integer("target_id").notNull(),
+  workflowCode: text("workflow_code").notNull(),
+  currentStep: text("current_step").notNull().default("submitted"),
+  status: text("status").notNull().default("open"),
+  assignee: text("assignee").notNull().default(""),
+  slaDueAt: text("sla_due_at").notNull().default(""),
+  priority: text("priority").notNull().default("normal"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [index("business_workflows_company_status_idx").on(table.companyId, table.status)]);
+
+export const businessWorkflowHistory = sqliteTable("business_workflow_history", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  workflowInstanceId: integer("workflow_instance_id").notNull().references(() => businessWorkflowInstances.id),
+  fromStep: text("from_step").notNull().default(""),
+  toStep: text("to_step").notNull(),
+  decision: text("decision").notNull(),
+  comment: text("comment").notNull().default(""),
+  actor: text("actor").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const suppliers = sqliteTable("suppliers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   companyId: integer("company_id").references(() => companies.id),
