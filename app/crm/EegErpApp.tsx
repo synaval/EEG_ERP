@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   FormEvent,
   PointerEvent as ReactPointerEvent,
@@ -593,6 +592,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [modal, setModal] = useState<string | null>(null);
   const [tenantId, setTenantId] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [openGroups, setOpenGroups] = useState<string[]>(["Pilotage"]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -786,7 +786,14 @@ export default function EegErpApp({ userName }: { userName: string }) {
     setModule(target);
     setView(target === "hse" ? "crm-overview" : "overview");
     setQuery("");
+    const parent = moduleGroups.find((group) => (group.ids as readonly string[]).includes(target));
+    if (parent) setOpenGroups((current) => current.includes(parent.label) ? current : [...current, parent.label]);
   }, []);
+  useEffect(() => {
+    const parent = moduleGroups.find((group) => (group.ids as readonly string[]).includes(module));
+    if (parent && !openGroups.includes(parent.label)) setOpenGroups((current) => [...current, parent.label]);
+  }, [module, openGroups]);
+  const toggleGroup = (label: string) => setOpenGroups((current) => current.includes(label) ? current.filter((item) => item !== label) : [...current, label]);
   const changeTenant = (value: string) => {
     setTenantId(value);
     setModule("dashboard");
@@ -797,33 +804,33 @@ export default function EegErpApp({ userName }: { userName: string }) {
   return (
     <main className={`crm-shell erp-shell ${sidebarCollapsed ? "erp-collapsed" : ""}`}>
       <aside className="crm-side erp-side">
-        <Link
-          href="/"
-          className="crm-logo erp-brand"
-          aria-label="Retour au site Exploit Engineering"
-          title="Exploit Engineering — La passion de l’ingénierie"
-        >
-          <img
-            src="/assets/exploit-logo-transparent.png"
-            alt="Exploit Engineering — La passion de l’ingénierie"
-          />
-        </Link>
-        <div className="erp-suite">
-          <span>ERP</span>
+        <div className="erp-suite" aria-label="Exploit Engineering Business Suite">
+          <span>EE</span>
           <div>
             <b>EEG BUSINESS SUITE</b>
-            <small>Plateforme opérationnelle</small>
+            <small>ERP · Opérations & QHSE</small>
           </div>
         </div>
-        <nav>
+        <button type="button" className={`erp-nav-home ${module === "home" ? "active" : ""}`} onClick={() => navigate("home")}>
+          <span className="erp-nav-icon">▦</span><span className="erp-nav-label">Tableau de bord</span>
+        </button>
+        <nav aria-label="Modules ERP">
           {moduleGroups.map((group) => {
-            const entries = visibleModules.filter(([id]) => (group.ids as readonly string[]).includes(id));
+            const entries = visibleModules.filter(([id]) => id !== "home" && (group.ids as readonly string[]).includes(id));
             if (!entries.length) return null;
-            return <div className="erp-nav-group" key={group.label}><small>{group.label}</small>{entries.map(([id, name, icon]) => (
-              <button key={id} className={module === id ? "active" : ""} onClick={() => navigate(id)} title={name}>
-                <span className="erp-nav-icon">{icon}</span><span className="erp-nav-label">{name}</span>
+            const expanded = openGroups.includes(group.label);
+            const hasActive = entries.some(([id]) => id === module);
+            return <div className={`erp-nav-group ${expanded ? "open" : ""} ${hasActive ? "has-active" : ""}`} key={group.label}>
+              <button type="button" className="erp-nav-group-trigger" onClick={() => toggleGroup(group.label)} aria-expanded={expanded}>
+                <span className="erp-group-dot">{group.label === "QHSE" ? "△" : group.label === "Capital humain" ? "♙" : group.label === "Opérations & actifs" ? "⚙" : group.label === "Gestion & support" ? "◇" : "⌂"}</span>
+                <span className="erp-nav-label">{group.label}</span><i>⌄</i>
               </button>
-            ))}</div>;
+              <div className="erp-nav-children" hidden={!expanded}>{entries.map(([id, name, icon]) => (
+                <button key={id} className={module === id ? "active" : ""} onClick={() => navigate(id)} title={name}>
+                  <span className="erp-nav-icon">{icon}</span><span className="erp-nav-label">{name}</span>
+                </button>
+              ))}</div>
+            </div>;
           })}
         </nav>
         <div className="crm-user">
