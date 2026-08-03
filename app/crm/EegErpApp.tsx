@@ -492,6 +492,9 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       { id: "bowtie", label: "Bowtie" },
       { id: "controls", label: "Contrôles critiques" },
       { id: "verify", label: "Vérification terrain" },
+      { id: "incident-register", label: "Registre accidents" },
+      { id: "incident-reports", label: "Rapports d’enquête" },
+      { id: "reference-system", label: "Référentiel opérationnel" },
       { id: "crm-actions", label: "Actions & Stop Work" },
       { id: "overview", label: "Registre HSE", count: s.hseEvents.length },
       {
@@ -2852,8 +2855,8 @@ function Hse({
   post: Post;
   view: string;
 }) {
-  if (["crm-overview", "mue", "bowtie", "controls", "verify", "crm-actions"].includes(view))
-    return <CriticalRiskManagement view={view} />;
+  if (["crm-overview", "mue", "bowtie", "controls", "verify", "incident-register", "incident-reports", "reference-system", "crm-actions"].includes(view))
+    return <CriticalRiskManagement view={view} companyId={store.scope.activeCompanyId} />;
   const rows =
     view === "critical"
       ? store.hseEvents.filter(

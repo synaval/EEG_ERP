@@ -541,6 +541,143 @@ export const hseEvents = sqliteTable("hse_events", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const hseZones = sqliteTable("hse_zones", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  siteId: integer("site_id").notNull().references(() => clientSites.id),
+  parentId: integer("parent_id"),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  zoneType: text("zone_type").notNull().default("operational"),
+  status: text("status").notNull().default("active"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("hse_zones_company_code_idx").on(table.companyId, table.code)]);
+
+export const hseActivities = sqliteTable("hse_activities", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  processId: integer("process_id").references(() => managementProcesses.id),
+  departmentId: integer("department_id").references(() => companyDepartments.id),
+  zoneId: integer("zone_id").references(() => hseZones.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  phase: text("phase").notNull().default("operations"),
+  description: text("description").notNull().default(""),
+  status: text("status").notNull().default("active"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("hse_activities_company_code_idx").on(table.companyId, table.code)]);
+
+export const criticalRisks = sqliteTable("critical_risks", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  siteId: integer("site_id").references(() => clientSites.id),
+  zoneId: integer("zone_id").references(() => hseZones.id),
+  activityId: integer("activity_id").references(() => hseActivities.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  fatalHazard: text("fatal_hazard").notNull(),
+  scenario: text("scenario").notNull(),
+  maximumConsequence: text("maximum_consequence").notNull(),
+  riskOwner: text("risk_owner").notNull(),
+  threatsJson: text("threats_json").notNull().default("[]"),
+  consequencesJson: text("consequences_json").notNull().default("[]"),
+  status: text("status").notNull().default("active"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("critical_risks_company_code_idx").on(table.companyId, table.code)]);
+
+export const criticalControls = sqliteTable("critical_controls", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  riskId: integer("risk_id").notNull().references(() => criticalRisks.id),
+  assetId: integer("asset_id").references(() => maintenanceAssets.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  controlClass: text("control_class").notNull().default("system"),
+  controlType: text("control_type").notNull().default("preventive"),
+  objective: text("objective").notNull(),
+  performanceRequirement: text("performance_requirement").notNull(),
+  owner: text("owner").notNull(),
+  verificationFrequency: text("verification_frequency").notNull(),
+  supportActivities: text("support_activities").notNull().default(""),
+  health: text("health").notNull().default("unknown"),
+  lastVerifiedAt: text("last_verified_at").notNull().default(""),
+  status: text("status").notNull().default("active"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("critical_controls_company_code_idx").on(table.companyId, table.code)]);
+
+export const criticalVerifications = sqliteTable("critical_verifications", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  controlId: integer("control_id").notNull().references(() => criticalControls.id),
+  siteId: integer("site_id").references(() => clientSites.id),
+  zoneId: integer("zone_id").references(() => hseZones.id),
+  assetId: integer("asset_id").references(() => maintenanceAssets.id),
+  verificationLevel: text("verification_level").notNull(),
+  result: text("result").notNull(),
+  evidence: text("evidence").notNull(),
+  verifier: text("verifier").notNull(),
+  latitude: text("latitude").notNull().default(""),
+  longitude: text("longitude").notNull().default(""),
+  verifiedAt: text("verified_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const incidentReports = sqliteTable("incident_reports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  reportNumber: text("report_number").notNull(),
+  siteId: integer("site_id").notNull().references(() => clientSites.id),
+  zoneId: integer("zone_id").references(() => hseZones.id),
+  activityId: integer("activity_id").references(() => hseActivities.id),
+  processId: integer("process_id").references(() => managementProcesses.id),
+  departmentId: integer("department_id").references(() => companyDepartments.id),
+  assetId: integer("asset_id").references(() => maintenanceAssets.id),
+  criticalRiskId: integer("critical_risk_id").references(() => criticalRisks.id),
+  title: text("title").notNull(),
+  eventType: text("event_type").notNull().default("incident"),
+  classification: text("classification").notNull().default("near_miss"),
+  severity: text("severity").notNull().default("high"),
+  occurredAt: text("occurred_at").notNull(),
+  reportedAt: text("reported_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  reportedBy: text("reported_by").notNull(),
+  personsInvolved: text("persons_involved").notNull().default(""),
+  description: text("description").notNull(),
+  immediateActions: text("immediate_actions").notNull().default(""),
+  immediateCauses: text("immediate_causes").notNull().default(""),
+  rootCauses: text("root_causes").notNull().default(""),
+  lessonsLearned: text("lessons_learned").notNull().default(""),
+  investigationMethod: text("investigation_method").notNull().default("ICAM / 5 Pourquoi"),
+  investigator: text("investigator").notNull().default(""),
+  status: text("status").notNull().default("investigation"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("incident_reports_company_number_idx").on(table.companyId, table.reportNumber)]);
+
+export const incidentControlFailures = sqliteTable("incident_control_failures", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  incidentId: integer("incident_id").notNull().references(() => incidentReports.id),
+  controlId: integer("control_id").notNull().references(() => criticalControls.id),
+  failureStatus: text("failure_status").notNull().default("failed"),
+  failureMode: text("failure_mode").notNull(),
+  cause: text("cause").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [uniqueIndex("incident_control_failure_pair_idx").on(table.incidentId, table.controlId)]);
+
+export const incidentActions = sqliteTable("incident_actions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  incidentId: integer("incident_id").notNull().references(() => incidentReports.id),
+  controlId: integer("control_id").references(() => criticalControls.id),
+  title: text("title").notNull(),
+  actionType: text("action_type").notNull().default("corrective"),
+  owner: text("owner").notNull(),
+  dueDate: text("due_date").notNull(),
+  status: text("status").notNull().default("open"),
+  effectivenessReview: text("effectiveness_review").notNull().default(""),
+  closedAt: text("closed_at").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const suppliers = sqliteTable("suppliers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   companyId: integer("company_id").references(() => companies.id),
