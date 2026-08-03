@@ -141,6 +141,13 @@
       "when": 1785769800000,
       "tag": "0019_mota_engil_crm_incidents",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1785774000000,
+      "tag": "0020_mota_engil_client_visibility",
+      "breakpoints": true
     }
   ]
 }

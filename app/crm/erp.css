@@ -1,4 +1,5 @@
 .erp-shell {
+  --erp-font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", Inter, Outfit, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --crm-red: #a72436;
   --crm-dark: #2d2f32;
   --crm-bg: #f4f4f2;
@@ -11,6 +12,13 @@
   --eeg-graphite: #2d2f32;
   --eeg-steel: #989998;
   --eeg-silver: #e7e7e5;
+}
+
+.erp-shell,
+.erp-shell *,
+.erp-shell *::before,
+.erp-shell *::after {
+  font-family: var(--erp-font) !important;
 }
 
 /* Critical Risk Management */

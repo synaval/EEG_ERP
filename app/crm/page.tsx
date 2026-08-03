@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireChatGPTUser } from "../chatgpt-auth";
 import { getCrmUser } from "./auth";
 import EegErpApp from "./EegErpApp";
+import "@fontsource-variable/plus-jakarta-sans";
 import "./crm.css";
 import "./crm-ops.css";
 import "./erp.css";
