@@ -2922,3 +2922,49 @@
   .module-navbar{top:62px}
   .module-breadcrumb{display:none}
 }
+
+/* Identité EEG appliquée à toute la navigation */
+.erp-side{
+  border-right-color:#3c3f43;
+  background:linear-gradient(180deg,#2d2f32 0%,#232426 100%);
+  color:#d5d6d7;
+}
+.erp-suite{border-bottom-color:#ffffff1c}
+.erp-suite>span{background:var(--eeg-red);box-shadow:inset 0 -3px 0 #0002}
+.erp-suite b{color:#fff}
+.erp-suite small{color:#a9abad}
+.erp-nav-home,.erp-side nav button{color:#c9cbcd}
+.erp-nav-home:hover,.erp-nav-home.active,.erp-side nav button:hover{background:#ffffff0d;color:#fff}
+.erp-nav-home.active{box-shadow:inset 3px 0 0 var(--eeg-red)}
+.erp-nav-group.has-active>.erp-nav-group-trigger{color:#fff}
+.erp-group-dot,.erp-nav-icon{color:#b5b8ba!important}
+.erp-nav-group.has-active>.erp-nav-group-trigger .erp-group-dot{color:#ef8795!important}
+.erp-nav-group-trigger i,.hse-plan-trigger i{color:#8f9295}
+.erp-nav-children{border-left-color:#606367}
+.erp-nav-children button{color:#bfc2c4!important}
+.erp-nav-children button.active{
+  background:linear-gradient(90deg,#a7243638,#ffffff08)!important;
+  color:#fff!important;
+  box-shadow:inset 3px 0 0 var(--eeg-red);
+}
+.erp-nav-children button.active .erp-nav-icon{color:#ef8795!important}
+.erp-side .crm-user{border-top-color:#ffffff1a}
+.erp-side .crm-user small{color:#838689}
+.erp-side .crm-user b{color:#fff}
+.hse-sidebar-tree{gap:2px}
+.hse-plan-tree{display:flex;flex-direction:column}
+.hse-plan-tree>.hse-plan-trigger{display:grid!important;grid-template-columns:22px minmax(0,1fr) 14px;align-items:center;gap:6px;color:#fff!important;font-weight:850!important}
+.hse-plan-tree>.hse-plan-trigger i{font-style:normal;transition:transform .18s ease}
+.hse-plan-tree.open>.hse-plan-trigger i{transform:rotate(180deg)}
+.hse-plan-tree>div{display:flex;flex-direction:column;gap:1px;margin-left:10px;padding-left:8px;border-left:1px solid #696c70}
+.hse-plan-tree>div[hidden]{display:none}
+.hse-plan-tree>div button{font-size:7.5px!important}
+.module-navbar{border-top:3px solid var(--eeg-red)}
+.module-navbar nav button.active{border-bottom-color:var(--eeg-red);background:#fff6f7;color:var(--eeg-graphite)}
+.erp-context-header>div:first-child{border-left-color:var(--eeg-red)}
+.suite-edit{border:1px solid #d6b8bd;border-radius:4px;background:#fff7f8;padding:7px 9px;color:var(--eeg-red);font-size:7px;font-weight:900;cursor:pointer}
+.suite-edit:hover{border-color:var(--eeg-red);background:var(--eeg-red);color:#fff}
+
+@media(max-width:900px){
+  .erp-side,.erp-shell.erp-collapsed .erp-side{border-bottom-color:var(--eeg-red);background:#2d2f32}
+}

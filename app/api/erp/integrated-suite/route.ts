@@ -12,6 +12,7 @@ const clean=(v:unknown,n=2000)=>String(v??"").trim().slice(0,n);
 const num=(v:unknown)=>Number(v)||null;
 const allowed=(v:unknown,list:string[],fallback:string)=>list.includes(String(v))?String(v):fallback;
 const ref=(prefix:string)=>`${prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`;
+const hseRecordTypes=["risk_assessment","inspection","permit_to_work","loto","jsa","toolbox_talk","safety_observation","chemical","ppe","emergency_test","environment","contractor_induction","sse_event","hira","hazop","fmea","management_of_change","bowtie","duerp","sse_visit"];
 
 async function tenant(request:Request,write=false){
   const session=await getErpSession(); if(!session)return {error:fail("Accès refusé",403)};
@@ -47,10 +48,17 @@ export async function POST(request:Request){
   const p=await request.json() as Record<string,unknown>;const action=clean(p.action,60);const actor=session.user.displayName;
   if(action==="createHseRecord"){
     if(domain!=="hse")return fail("Action HSE interdite dans le domaine RH",403);
-    const recordType=allowed(p.recordType,["risk_assessment","inspection","permit_to_work","loto","jsa","toolbox_talk","safety_observation","chemical","ppe","emergency_test","environment","contractor_induction"],"inspection");
+    const recordType=allowed(p.recordType,hseRecordTypes,"inspection");
     const [row]=await db.insert(integratedHseRecords).values({companyId,recordType,code:clean(p.code,80)||ref("HSE"),title:clean(p.title,240),siteId:num(p.siteId),zoneId:num(p.zoneId),processId:num(p.processId),departmentId:num(p.departmentId),activityId:num(p.activityId),assetId:num(p.assetId),criticalRiskId:num(p.criticalRiskId),owner:clean(p.owner,160),severity:allowed(p.severity,["low","medium","high","critical"],"medium"),status:"open",dueDate:clean(p.dueDate,40),description:clean(p.description),requirementsJson:JSON.stringify({stopWork:p.stopWork==="on",evidenceRequired:true}),evidence:clean(p.evidence),createdBy:actor,updatedAt:new Date().toISOString()}).returning();
     await db.insert(businessWorkflowInstances).values({companyId,targetType:"hse_record",targetId:row.id,workflowCode:`hse_${recordType}`,currentStep:"submitted",status:"open",assignee:row.owner,slaDueAt:row.dueDate,priority:row.severity,createdBy:actor});
     return Response.json({row},{status:201});
+  }
+  if(action==="updateHseRecord"){
+    if(domain!=="hse")return fail("Action HSE interdite dans le domaine RH",403);
+    const recordId=num(p.recordId);if(!recordId)return fail("Dossier HSE obligatoire");
+    const [existing]=await db.select().from(integratedHseRecords).where(and(eq(integratedHseRecords.id,recordId),eq(integratedHseRecords.companyId,companyId))).limit(1);if(!existing)return fail("Dossier hors du tenant",403);
+    const [row]=await db.update(integratedHseRecords).set({recordType:allowed(p.recordType,hseRecordTypes,existing.recordType),code:clean(p.code,80)||existing.code,title:clean(p.title,240)||existing.title,siteId:num(p.siteId),zoneId:num(p.zoneId),processId:num(p.processId),departmentId:num(p.departmentId),activityId:num(p.activityId),assetId:num(p.assetId),criticalRiskId:num(p.criticalRiskId),owner:clean(p.owner,160),severity:allowed(p.severity,["low","medium","high","critical"],existing.severity),status:allowed(p.status,["draft","open","in_progress","submitted","approved","closed"],existing.status),dueDate:clean(p.dueDate,40),description:clean(p.description),requirementsJson:JSON.stringify({stopWork:p.stopWork==="on",evidenceRequired:true}),evidence:clean(p.evidence),updatedAt:new Date().toISOString()}).where(and(eq(integratedHseRecords.id,recordId),eq(integratedHseRecords.companyId,companyId))).returning();
+    return Response.json({row});
   }
   if(action==="createEmployee"){
     if(domain!=="hr")return fail("Action RH interdite dans le domaine HSE",403);

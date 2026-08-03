@@ -223,10 +223,30 @@ const modules = [
 
 const moduleGroups = [
   { label: "Pilotage", ids: ["home", "dashboard", "quality", "datahub", "assistant"] },
-  { label: "QHSE", ids: ["hse"] },
+  { label: "HSE", ids: ["hse"] },
   { label: "Opérations & actifs", ids: ["projects", "field", "maintenance", "production", "stock", "fleet"] },
   { label: "Capital humain", ids: ["hr"] },
   { label: "Gestion & support", ids: ["crm", "sales", "purchases", "finance", "support"] },
+] as const;
+
+const hseSidebarItems = [
+  { id: "hse-risks", label: "Risques SST", icon: "△" },
+  { id: "hse-chemicals", label: "Produits chimiques", icon: "⚗" },
+  { id: "hse-events", label: "Événements SSE", icon: "!" },
+] as const;
+const hsePlanItems = [
+  { id: "hse-permits", label: "PTW — Permis de Travail", icon: "▧" },
+  { id: "hse-hira", label: "HIRA", icon: "△" },
+  { id: "hse-hazop", label: "HAZOP", icon: "⌬" },
+  { id: "hse-fmea", label: "AMDEC / FMEA", icon: "⚙" },
+  { id: "hse-moc", label: "Management of Change", icon: "↻" },
+  { id: "hse-bowtie", label: "Bowtie", icon: "◇" },
+  { id: "hse-duerp", label: "DUERP", icon: "▤" },
+] as const;
+const hseSidebarTail = [
+  { id: "hse-visits", label: "Visites SSE", icon: "▣" },
+  { id: "hse-emergency", label: "Tests situation urgence", icon: "⌁" },
+  { id: "hse-ppe", label: "EPI & Habilitations", icon: "♢" },
 ] as const;
 
 const tenantModuleIds = new Set([
@@ -510,9 +530,17 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       { id: "reference-system", label: "Référentiel opérationnel" },
       { id: "crm-actions", label: "Actions & Stop Work" },
       { id: "hse-suite", label: "HSE Control Center" },
-      { id: "hse-risks", label: "Évaluation des risques" },
+      { id: "hse-risks", label: "Risques SST" },
+      { id: "hse-events", label: "Événements SSE" },
       { id: "hse-inspections", label: "Inspections" },
       { id: "hse-permits", label: "Permis de travail" },
+      { id: "hse-hira", label: "HIRA" },
+      { id: "hse-hazop", label: "HAZOP" },
+      { id: "hse-fmea", label: "AMDEC / FMEA" },
+      { id: "hse-moc", label: "Management of Change" },
+      { id: "hse-bowtie", label: "Bowtie éditable" },
+      { id: "hse-duerp", label: "DUERP" },
+      { id: "hse-visits", label: "Visites SSE" },
       { id: "hse-loto", label: "LOTO" },
       { id: "hse-jsa", label: "JSA / Take 5" },
       { id: "hse-talks", label: "Causeries" },
@@ -593,6 +621,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [tenantId, setTenantId] = useState("");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>(["Pilotage"]);
+  const [hsePlansOpen, setHsePlansOpen] = useState(true);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -794,6 +823,12 @@ export default function EegErpApp({ userName }: { userName: string }) {
     if (parent && !openGroups.includes(parent.label)) setOpenGroups((current) => [...current, parent.label]);
   }, [module, openGroups]);
   const toggleGroup = (label: string) => setOpenGroups((current) => current.includes(label) ? current.filter((item) => item !== label) : [...current, label]);
+  const navigateHse = (targetView: string) => {
+    setModule("hse");
+    setView(targetView);
+    setQuery("");
+    setOpenGroups((current) => current.includes("HSE") ? current : [...current, "HSE"]);
+  };
   const changeTenant = (value: string) => {
     setTenantId(value);
     setModule("dashboard");
@@ -822,14 +857,22 @@ export default function EegErpApp({ userName }: { userName: string }) {
             const hasActive = entries.some(([id]) => id === module);
             return <div className={`erp-nav-group ${expanded ? "open" : ""} ${hasActive ? "has-active" : ""}`} key={group.label}>
               <button type="button" className="erp-nav-group-trigger" onClick={() => toggleGroup(group.label)} aria-expanded={expanded}>
-                <span className="erp-group-dot">{group.label === "QHSE" ? "△" : group.label === "Capital humain" ? "♙" : group.label === "Opérations & actifs" ? "⚙" : group.label === "Gestion & support" ? "◇" : "⌂"}</span>
+                <span className="erp-group-dot">{group.label === "HSE" ? "△" : group.label === "Capital humain" ? "♙" : group.label === "Opérations & actifs" ? "⚙" : group.label === "Gestion & support" ? "◇" : "⌂"}</span>
                 <span className="erp-nav-label">{group.label}</span><i>⌄</i>
               </button>
-              <div className="erp-nav-children" hidden={!expanded}>{entries.map(([id, name, icon]) => (
+              {group.label === "HSE" ? <div className="erp-nav-children hse-sidebar-tree" hidden={!expanded}>
+                <button className={module === "hse" && view === "hse-suite" ? "active" : ""} onClick={() => navigateHse("hse-suite")}><span className="erp-nav-icon">⌂</span><span className="erp-nav-label">SECURIS™ — Vue d’ensemble</span></button>
+                {hseSidebarItems.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon">{item.icon}</span><span className="erp-nav-label">{item.label}</span></button>)}
+                <div className={`hse-plan-tree ${hsePlansOpen ? "open" : ""}`}>
+                  <button type="button" className="hse-plan-trigger" onClick={() => setHsePlansOpen((value) => !value)} aria-expanded={hsePlansOpen}><span className="erp-nav-icon">♢</span><span className="erp-nav-label">Plans de sécurité</span><i>⌄</i></button>
+                  <div hidden={!hsePlansOpen}>{hsePlanItems.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon">{item.icon}</span><span className="erp-nav-label">{item.label}</span></button>)}</div>
+                </div>
+                {hseSidebarTail.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon">{item.icon}</span><span className="erp-nav-label">{item.label}</span></button>)}
+              </div> : <div className="erp-nav-children" hidden={!expanded}>{entries.map(([id, name, icon]) => (
                 <button key={id} className={module === id ? "active" : ""} onClick={() => navigate(id)} title={name}>
                   <span className="erp-nav-icon">{icon}</span><span className="erp-nav-label">{name}</span>
                 </button>
-              ))}</div>
+              ))}</div>}
             </div>;
           })}
         </nav>
