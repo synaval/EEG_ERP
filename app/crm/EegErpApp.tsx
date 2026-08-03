@@ -21,6 +21,7 @@ import CompanyAdminPanel from "./CompanyAdminPanel";
 import AssetManagement from "./AssetManagement";
 import StandardsCompliance from "./StandardsCompliance";
 import ProcurementCompliance from "./ProcurementCompliance";
+import CriticalRiskManagement from "./CriticalRiskManagement";
 
 type Client = {
   id: number;
@@ -308,8 +309,8 @@ const moduleCopy: Record<string, [string, string]> = {
     "Inspections, non-conformités et actions correctives",
   ],
   hse: [
-    "Hygiène, sécurité, environnement",
-    "Incidents, near miss, audits et permis de travail",
+    "HSE & risques critiques",
+    "Prévenir les événements à conséquences majeures par la maîtrise des contrôles critiques",
   ],
   fleet: ["Parc automobile", "Affectations, disponibilité et entretiens"],
   support: [
@@ -486,6 +487,12 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       },
     ],
     hse: [
+      { id: "crm-overview", label: "CRM Cockpit" },
+      { id: "mue", label: "Risques critiques" },
+      { id: "bowtie", label: "Bowtie" },
+      { id: "controls", label: "Contrôles critiques" },
+      { id: "verify", label: "Vérification terrain" },
+      { id: "crm-actions", label: "Actions & Stop Work" },
       { id: "overview", label: "Registre HSE", count: s.hseEvents.length },
       {
         id: "critical",
@@ -620,8 +627,10 @@ export default function EegErpApp({ userName }: { userName: string }) {
     const params = new URLSearchParams(window.location.search);
     const requestedModule = params.get("module");
     if (requestedModule && modules.some(([id]) => id === requestedModule)) {
+      // URL deep-link hydration is intentionally performed once on mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setModule(requestedModule);
-      setView("overview");
+      setView(requestedModule === "hse" ? "crm-overview" : "overview");
     }
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -745,7 +754,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
     .join("") || "EE";
   const navigate = useCallback((target: string) => {
     setModule(target);
-    setView("overview");
+    setView(target === "hse" ? "crm-overview" : "overview");
     setQuery("");
   }, []);
   const changeTenant = (value: string) => {
@@ -2843,6 +2852,8 @@ function Hse({
   post: Post;
   view: string;
 }) {
+  if (["crm-overview", "mue", "bowtie", "controls", "verify", "crm-actions"].includes(view))
+    return <CriticalRiskManagement view={view} />;
   const rows =
     view === "critical"
       ? store.hseEvents.filter(
