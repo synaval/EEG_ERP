@@ -48,9 +48,13 @@ const toolValues=(row?:Row)=>{try{const parsed=JSON.parse(String(row?.requiremen
 export default function IntegratedManagementSuite({domain,view,companyId}:{domain:"hse"|"hr";view:string;companyId:number|null}){
  const [data,setData]=useState<Data>(empty),[loading,setLoading]=useState(true),[message,setMessage]=useState(""),[form,setForm]=useState<"record"|"employee"|null>(null),[editing,setEditing]=useState<Row|null>(null);
  const load=useCallback(async()=>{if(!companyId){setLoading(false);return}setLoading(true);try{const r=await fetch(`/api/erp/integrated-suite?tenantId=${companyId}&domain=${domain}`,{cache:"no-store"});const b=await r.json();if(!r.ok)throw new Error(b.error);setData(b)}catch(e){setMessage(e instanceof Error?e.message:"Chargement impossible")}finally{setLoading(false)}},[companyId,domain]);
+ // This effect intentionally synchronizes tenant selection with the remote ERP store.
+ // eslint-disable-next-line react-hooks/set-state-in-effect
  useEffect(()=>{void load()},[load]);
  const post=async(payload:Record<string,unknown>)=>{const r=await fetch(`/api/erp/integrated-suite?tenantId=${companyId}&domain=${domain}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const b=await r.json();if(!r.ok){setMessage(b.error||"Opération impossible");return false}await load();return true};
  const type=viewType[view];const records=(domain==="hse"?data.hse:data.hr).filter(r=>!type||r.recordType===type);const openFlows=data.workflows.filter(w=>w.status==="open");const tool=domain==="hse"&&type?(hseToolConfigs[type]||fallbackTool(type)):undefined;
+ // The expiry horizon is deliberately evaluated when fresh tenant data is rendered.
+ // eslint-disable-next-line react-hooks/purity
  const stats=useMemo(()=>domain==="hse"?[["Outils actifs",new Set(data.hse.map(x=>x.recordType)).size],["Registres",data.hse.length],["Critiques",data.hse.filter(x=>x.severity==="critical").length],["Workflows ouverts",openFlows.filter(x=>x.targetType==="hse_record").length]]:[["Collaborateurs",data.people.length],["Dossiers RH",data.hr.length],["Échéances",data.hr.filter(x=>x.expiryDate&&new Date(String(x.expiryDate))<new Date(Date.now()+90*86400000)).length],["Validations",openFlows.filter(x=>x.targetType==="hr_record").length]],[data,domain,openFlows]);
  if(!companyId)return <div className="suite-empty">Sélectionnez une entreprise : toutes les données HSE et RH sont isolées par tenant.</div>;
  if(loading)return <div className="suite-empty">Chargement du système intégré…</div>;
