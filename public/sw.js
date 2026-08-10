@@ -58,7 +58,14 @@ async function staleWhileRevalidate(request) {
       return response;
     })
     .catch(() => undefined);
-  return cached || network || caches.match("/offline.html");
+  if (cached) {
+    void network;
+    return cached;
+  }
+  return (await network) || new Response("Ressource indisponible hors ligne", {
+    status: 503,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 async function navigationNetworkFirst(request) {

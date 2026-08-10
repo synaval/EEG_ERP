@@ -19,7 +19,9 @@ hosting="${SITES_PROJECT_ROOT}/dist/.openai/hosting.json"
   exit 66
 }
 
-node --experimental-loader "${script_dir}/cloudflare-validator-loader.mjs" --input-type=module - "${worker}" "${hosting}" <<'NODE'
+# Keep the loader relative to the project root. Node on Windows otherwise
+# interprets an MSYS absolute path as a custom URL scheme.
+node --experimental-loader "./scripts/cloudflare-validator-loader.mjs" --input-type=module - "${worker}" "${hosting}" <<'NODE'
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 

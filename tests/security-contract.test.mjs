@@ -48,3 +48,13 @@ test("payment setup never embeds provider secrets in source", async () => {
   assert.match(wave, /WAVE_API_KEY/);
   assert.match(wave, /WAVE_SETUP_REQUIRED/);
 });
+
+test("offline ERP mutations are persisted and replayed idempotently", async () => {
+  const schema = await readFile(path.join(root, "db", "schema.ts"), "utf8");
+  const route = await readFile(path.join(root, "app", "api", "erp", "route.ts"), "utf8");
+  assert.match(schema, /offlineOperationReceipts/);
+  assert.match(schema, /offline_operation_receipts/);
+  assert.match(route, /X-EEG-Offline-Id/);
+  assert.match(route, /X-EEG-Offline-Replayed/);
+  assert.match(route, /onConflictDoNothing/);
+});
