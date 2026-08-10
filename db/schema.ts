@@ -494,6 +494,17 @@ export const auditEvents = sqliteTable("audit_events", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const offlineOperationReceipts = sqliteTable("offline_operation_receipts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  offlineId: text("offline_id").notNull().unique(),
+  companyId: integer("company_id").references(() => companies.id),
+  userEmail: text("user_email").notNull(),
+  action: text("action").notNull(),
+  responseJson: text("response_json").notNull(),
+  responseStatus: integer("response_status").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const inventoryItems = sqliteTable(
   "inventory_items",
   {

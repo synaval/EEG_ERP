@@ -25,6 +25,7 @@ import {
   maintenanceAssets,
   maintenanceWorkOrders,
   notifications,
+  offlineOperationReceipts,
   payments,
   projectTasks,
   projects,
@@ -543,11 +544,34 @@ export async function POST(request: Request) {
   const payload = (await request.json()) as Record<string, unknown>;
   const action = clean(payload.action, 80);
   const db = getDb();
+  const offlineId = clean(request.headers.get("X-EEG-Offline-Id"), 100);
   const scope = resolveTenantScope(
     session,
     Number(payload.tenantScopeId) || null,
   );
   if (!scope.valid) return error("Tenant hors de votre périmètre", 403);
+  if (offlineId) {
+    const [receipt] = await db
+      .select()
+      .from(offlineOperationReceipts)
+      .where(eq(offlineOperationReceipts.offlineId, offlineId))
+      .limit(1);
+    const sameUser = receipt?.userEmail === user.email.toLowerCase();
+    const sameAction = receipt?.action === action;
+    const sameScope = session.isSuperAdmin ||
+      (receipt?.companyId != null && session.memberships.some(
+        (membership) => membership.companyId === receipt.companyId,
+      ));
+    if (receipt && sameUser && sameAction && sameScope) {
+      return new Response(receipt.responseJson, {
+        status: receipt.responseStatus,
+        headers: {
+          "Content-Type": "application/json",
+          "X-EEG-Offline-Replayed": "true",
+        },
+      });
+    }
+  }
   const requestedCompanyId = await mutationCompanyId(db, action, payload);
   if (scope.mode === "tenant") {
     if (!requestedCompanyId)
@@ -588,6 +612,21 @@ export async function POST(request: Request) {
       return error("Entreprise hors de votre périmètre", 403);
   }
 
+  const respond = async (body: unknown, init?: ResponseInit) => {
+    const response = Response.json(body, init);
+    if (offlineId && response.ok) {
+      await db.insert(offlineOperationReceipts).values({
+        offlineId,
+        companyId: requestedCompanyId || scope.activeCompanyId,
+        userEmail: user.email.toLowerCase(),
+        action,
+        responseJson: JSON.stringify(body),
+        responseStatus: response.status,
+      }).onConflictDoNothing();
+    }
+    return response;
+  };
+
   if (action === "toggleSyncConnector") {
     const id = Number(payload.id);
     const [connector] = await db
@@ -603,7 +642,7 @@ export async function POST(request: Request) {
         status: connector.enabled ? "paused" : "ready",
       })
       .where(eq(syncConnectors.id, id));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "runSyncConnector") {
     const id = Number(payload.id);
@@ -660,7 +699,7 @@ export async function POST(request: Request) {
           recordsProcessed: connector.recordsProcessed + result.count,
         })
         .where(eq(syncConnectors.id, connector.id));
-      return Response.json({
+      return respond({
         ok: true,
         records: result.count,
         cursor: result.cursor,
@@ -699,7 +738,7 @@ export async function POST(request: Request) {
         ),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createJournalEntry") {
     const entryDate = clean(payload.entryDate, 20);
@@ -749,7 +788,7 @@ export async function POST(request: Request) {
         creditXof: amountXof,
       },
     ]);
-    return Response.json({ row: entry }, { status: 201 });
+    return respond({ row: entry }, { status: 201 });
   }
   if (action === "postJournalEntry") {
     const entryId = Number(payload.id);
@@ -765,7 +804,7 @@ export async function POST(request: Request) {
       .update(journalEntries)
       .set({ status: "posted" })
       .where(eq(journalEntries.id, entryId));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
 
   if (action === "createCompany") {
@@ -795,7 +834,7 @@ export async function POST(request: Request) {
         notes: clean(payload.notes, 2000),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateCompanyStatus") {
     await db
@@ -808,7 +847,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(companies.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createClient") {
     const name = clean(payload.name, 140);
@@ -840,7 +879,7 @@ export async function POST(request: Request) {
         ),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createClientSite") {
     const companyId = Number(payload.companyId);
@@ -877,7 +916,7 @@ export async function POST(request: Request) {
         status: allowed(payload.status, ["active", "inactive"], "active"),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createDeal") {
     const clientId = Number(payload.clientId);
@@ -892,7 +931,7 @@ export async function POST(request: Request) {
         nextAction: clean(payload.nextAction, 300),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateDealStage") {
     await db
@@ -905,7 +944,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(deals.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "updateDealQuoteRequestStatus") {
     await db
@@ -918,7 +957,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(quoteRequests.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createSalesOrder") {
     const clientId = Number(payload.clientId);
@@ -935,7 +974,7 @@ export async function POST(request: Request) {
         deliveryDate: clean(payload.deliveryDate, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateSalesOrderStatus") {
     await db
@@ -948,7 +987,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(salesOrders.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createSupplier") {
     const name = clean(payload.name, 180);
@@ -971,7 +1010,7 @@ export async function POST(request: Request) {
         scope: clean(payload.scope, 800),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createPurchaseOrder") {
     const supplierId = Number(payload.supplierId);
@@ -1018,7 +1057,7 @@ export async function POST(request: Request) {
         expectedDate: clean(payload.expectedDate, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updatePurchaseOrderStatus") {
     await db
@@ -1031,7 +1070,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(purchaseOrders.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createProject") {
     const clientId = Number(payload.clientId);
@@ -1054,7 +1093,7 @@ export async function POST(request: Request) {
         deadline: clean(payload.deadline, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateProjectProgress") {
     const progress = bounded(payload.progress);
@@ -1066,7 +1105,7 @@ export async function POST(request: Request) {
           progress >= 100 ? "completed" : progress > 0 ? "active" : "planned",
       })
       .where(eq(projects.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createTask") {
     const projectId = Number(payload.projectId);
@@ -1082,7 +1121,7 @@ export async function POST(request: Request) {
         dueDate: clean(payload.dueDate, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateTaskStatus") {
     const taskId = Number(payload.id);
@@ -1120,7 +1159,7 @@ export async function POST(request: Request) {
         })
         .where(eq(projects.id, task.projectId));
     }
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createIntervention") {
     const clientId = Number(payload.clientId);
@@ -1163,7 +1202,7 @@ export async function POST(request: Request) {
         site: siteLabel,
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateInterventionStatus") {
     const id = Number(payload.id);
@@ -1197,7 +1236,7 @@ export async function POST(request: Request) {
         completedAt: status === "completed" ? timestamp : undefined,
       })
       .where(eq(maintenanceWorkOrders.interventionId, id));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "scheduleIntervention") {
     const id = Number(payload.id);
@@ -1236,7 +1275,7 @@ export async function POST(request: Request) {
         actor: user.email.toLowerCase(),
         metadataJson: JSON.stringify({ scheduledAt, technician }),
       });
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "completeInterventionReport") {
     const id = Number(payload.id);
@@ -1279,7 +1318,7 @@ export async function POST(request: Request) {
         actor: user.email.toLowerCase(),
         metadataJson: JSON.stringify({ length: report.length }),
       });
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createAsset") {
     const clientId = Number(payload.clientId);
@@ -1348,7 +1387,7 @@ export async function POST(request: Request) {
         actor: user.email.toLowerCase(),
         metadataJson: JSON.stringify({ controlFamily: row.controlFamily }),
       });
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createInventoryItem") {
     const name = clean(payload.name, 220);
@@ -1366,7 +1405,7 @@ export async function POST(request: Request) {
         location: clean(payload.location, 160),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateInventoryQuantity") {
     const quantity = integer(payload.quantity);
@@ -1416,7 +1455,7 @@ export async function POST(request: Request) {
           entityType: "inventory",
           entityId: item.id,
         });
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createDocument") {
     const clientId = Number(payload.clientId);
@@ -1447,7 +1486,7 @@ export async function POST(request: Request) {
         paymentToken: crypto.randomUUID().replaceAll("-", ""),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createDetailedDocument") {
     const clientId = Number(payload.clientId);
@@ -1545,7 +1584,7 @@ export async function POST(request: Request) {
           totalXof: row.totalXof,
         }),
       });
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "convertDocumentToInvoice") {
     const documentId = Number(payload.documentId);
@@ -1563,7 +1602,7 @@ export async function POST(request: Request) {
       .from(documents)
       .where(eq(documents.sourceDocumentId, quote.id))
       .limit(1);
-    if (existing) return Response.json({ row: existing, reused: true });
+    if (existing) return respond({ row: existing, reused: true });
     const lines = await db
       .select()
       .from(documentLines)
@@ -1616,7 +1655,7 @@ export async function POST(request: Request) {
         lineCount: lines.length,
       }),
     });
-    return Response.json({ row: invoice }, { status: 201 });
+    return respond({ row: invoice }, { status: 201 });
   }
   if (action === "createDocumentFromIntervention") {
     const interventionId = Number(payload.interventionId);
@@ -1651,7 +1690,7 @@ export async function POST(request: Request) {
     await db
       .insert(interventionDocuments)
       .values({ interventionId, documentId: row.id });
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateDocumentStatus") {
     await db
@@ -1664,7 +1703,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(documents.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createEmployee") {
     const fullName = clean(payload.fullName, 160);
@@ -1681,7 +1720,7 @@ export async function POST(request: Request) {
         qualification: clean(payload.qualification, 300),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createLeaveRequest") {
     const employeeId = Number(payload.employeeId);
@@ -1698,7 +1737,7 @@ export async function POST(request: Request) {
         endDate,
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateLeaveStatus") {
     await db
@@ -1711,7 +1750,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(leaveRequests.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createTimeEntry") {
     const employeeId = Number(payload.employeeId);
@@ -1729,7 +1768,7 @@ export async function POST(request: Request) {
         description: clean(payload.description, 600),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "createQualityRecord") {
     const title = clean(payload.title, 220);
@@ -1745,7 +1784,7 @@ export async function POST(request: Request) {
         dueDate: clean(payload.dueDate, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateQualityStatus") {
     await db
@@ -1758,7 +1797,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(qualityRecords.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createHseEvent") {
     const title = clean(payload.title, 220);
@@ -1786,7 +1825,7 @@ export async function POST(request: Request) {
           entityType: "hse",
           entityId: row.id,
         });
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateHseStatus") {
     await db
@@ -1799,7 +1838,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(hseEvents.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createFleetVehicle") {
     const registration = clean(payload.registration, 60);
@@ -1816,7 +1855,7 @@ export async function POST(request: Request) {
         nextService: clean(payload.nextService, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateFleetStatus") {
     await db
@@ -1829,7 +1868,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(fleetVehicles.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createExpense") {
     const label = clean(payload.label, 220);
@@ -1846,7 +1885,7 @@ export async function POST(request: Request) {
         expenseDate,
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateExpenseStatus") {
     await db
@@ -1859,7 +1898,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(expenseEntries.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createWorkOrder") {
     const title = clean(payload.title, 220);
@@ -1874,7 +1913,7 @@ export async function POST(request: Request) {
         plannedEnd: clean(payload.plannedEnd, 20),
       })
       .returning();
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateWorkOrderProgress") {
     const progress = bounded(payload.progress);
@@ -1890,7 +1929,7 @@ export async function POST(request: Request) {
               : "planned",
       })
       .where(eq(workOrders.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   if (action === "createTicket") {
     const clientId = Number(payload.clientId);
@@ -1918,7 +1957,7 @@ export async function POST(request: Request) {
           entityType: "ticket",
           entityId: row.id,
         });
-    return Response.json({ row }, { status: 201 });
+    return respond({ row }, { status: 201 });
   }
   if (action === "updateTicketStatus") {
     await db
@@ -1931,7 +1970,7 @@ export async function POST(request: Request) {
         ),
       })
       .where(eq(serviceTickets.id, Number(payload.id)));
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   }
   return error("Action inconnue");
 }

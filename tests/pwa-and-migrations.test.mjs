@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -28,6 +29,48 @@ test("service worker includes offline shell, API cache, cleanup and background s
     "skipWaiting",
     "clients.claim",
   ]) assert.match(source, new RegExp(contract.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("service worker returns a valid 503 response for an uncached static resource offline", async () => {
+  const source = await readFile(path.join(root, "public", "sw.js"), "utf8");
+  const listeners = new Map();
+  const cache = {
+    match: async () => undefined,
+    put: async () => undefined,
+    keys: async () => [],
+    addAll: async () => undefined,
+  };
+  const context = {
+    URL,
+    Response,
+    fetch: async () => { throw new Error("offline"); },
+    caches: {
+      open: async () => cache,
+      match: async () => undefined,
+      keys: async () => [],
+      delete: async () => true,
+    },
+    self: {
+      location: { origin: "https://erp.test" },
+      clients: { claim: async () => undefined, matchAll: async () => [] },
+      skipWaiting: async () => undefined,
+      addEventListener: (type, listener) => listeners.set(type, listener),
+    },
+  };
+  vm.runInNewContext(source, context);
+  let responsePromise;
+  listeners.get("fetch")({
+    request: {
+      url: "https://erp.test/assets/uncached.png",
+      method: "GET",
+      mode: "no-cors",
+      destination: "image",
+    },
+    respondWith: (response) => { responsePromise = Promise.resolve(response); },
+  });
+  const response = await responsePromise;
+  assert.equal(response.status, 503);
+  assert.equal(await response.text(), "Ressource indisponible hors ligne");
 });
 
 test("Drizzle migration journal and SQL files are complete and ordered", async () => {

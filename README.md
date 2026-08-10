@@ -13,7 +13,7 @@ Dépôt : [synaval/EEG_ERP](https://github.com/synaval/EEG_ERP)
 - Cloudflare R2 pour les fichiers, preuves, rapports et logos.
 - Authentification Sign in with ChatGPT injectée par Sites.
 - Contrôle d'accès multi-tenant par entreprise, rôle et permission.
-- PWA installable avec cache hors ligne, file locale d'opérations et synchronisation différée.
+- PWA installable avec cache hors ligne, file locale bornée d'opérations, synchronisation différée et reçus d'idempotence persistés pour éviter les doubles écritures lors d'une reprise réseau.
 - GitHub Actions comme contrôle obligatoire avant intégration sur `main`.
 
 Les routes privées sont sous `app/api/erp`. Les routes `app/api/public` et les liens par jeton sont volontairement publics et limités à la ressource désignée. L'ingestion IoT utilise un jeton d'appareil haché. Les secrets fournisseur ne doivent jamais être placés dans le dépôt.
@@ -44,7 +44,7 @@ npm run validate:artifact
 npm run db:generate
 ```
 
-`npm test` effectue d'abord une construction vérifiée puis exécute les tests Node : rendu PWA, sécurité des routes, codes agents, service worker et cohérence des migrations. La CI exécute cette commande sur chaque pull request et chaque push vers `main`.
+`npm test` effectue d'abord une construction vérifiée puis exécute les tests Node : rendu PWA, sécurité et exécution des routes, codes agents, file hors ligne, service worker et cohérence des migrations. La CI exécute cette commande sur chaque pull request et chaque push vers `main`.
 
 ## Configuration d'exécution
 
