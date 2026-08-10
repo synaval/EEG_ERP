@@ -908,10 +908,6 @@ export default function EegErpApp({ userName }: { userName: string }) {
     const parent = moduleGroups.find((group) => (group.ids as readonly string[]).includes(target));
     if (parent) setOpenGroups((current) => current.includes(parent.label) ? current : [...current, parent.label]);
   }, []);
-  useEffect(() => {
-    const parent = moduleGroups.find((group) => (group.ids as readonly string[]).includes(module));
-    if (parent && !openGroups.includes(parent.label)) setOpenGroups((current) => [...current, parent.label]);
-  }, [module, openGroups]);
   const toggleGroup = (label: string) => setOpenGroups((current) => current.includes(label) ? current.filter((item) => item !== label) : [...current, label]);
   const navigateHse = (targetView: string) => {
     setModule("hse");
@@ -972,7 +968,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
           {moduleGroups.map((group) => {
             const entries = visibleModules.filter(([id]) => id !== "home" && (group.ids as readonly string[]).includes(id));
             if (!entries.length) return null;
-            const expanded = openGroups.includes(group.label);
+            const expanded = openGroups.includes(group.label) || (group.ids as readonly string[]).includes(module);
             const hasActive = entries.some(([id]) => id === module);
             return <div className={`erp-nav-group ${expanded ? "open" : ""} ${hasActive ? "has-active" : ""}`} key={group.label}>
               <button type="button" className="erp-nav-group-trigger" onClick={() => toggleGroup(group.label)} aria-expanded={expanded}>

@@ -1,108 +1,127 @@
-# vinext-starter
+# EEG ERP — Exploit Engineering Group
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+ERP web et PWA terrain d'Exploit Engineering Group. L'application réunit CRM, devis et factures, projets, interventions, GMAO, inspections réglementaires, achats, documents, QHSE, notifications et administration multi-entreprises dans un même parcours opérationnel.
 
-## Prerequisites
+Production : [exploit-engineering.nordikperform.chatgpt.site](https://exploit-engineering.nordikperform.chatgpt.site)
+
+Dépôt : [synaval/EEG_ERP](https://github.com/synaval/EEG_ERP)
+
+## Architecture
+
+- Next.js 16, React 19 et TypeScript, compilés par Vinext/Vite pour Cloudflare Workers.
+- Cloudflare D1 avec Drizzle ORM pour les données métier et les migrations.
+- Cloudflare R2 pour les fichiers, preuves, rapports et logos.
+- Authentification Sign in with ChatGPT injectée par Sites.
+- Contrôle d'accès multi-tenant par entreprise, rôle et permission.
+- PWA installable avec cache hors ligne, file locale d'opérations et synchronisation différée.
+- GitHub Actions comme contrôle obligatoire avant intégration sur `main`.
+
+Les routes privées sont sous `app/api/erp`. Les routes `app/api/public` et les liens par jeton sont volontairement publics et limités à la ressource désignée. L'ingestion IoT utilise un jeton d'appareil haché. Les secrets fournisseur ne doivent jamais être placés dans le dépôt.
+
+## Prérequis
 
 - Node.js `>=22.13.0`
-- Linux with `flock`, `curl`, and GNU `timeout`
+- npm avec le `package-lock.json` du dépôt
+- Sous Windows : Git Bash ou WSL pour les scripts npm basés sur Bash
+- Sous Linux/CI : `bash`, `curl`, `flock` et GNU `timeout`
 
-## Sites Lifecycle
+## Installation et développement
 
-The Sites lifecycle CLI runs the locked dependency install before returning this checkout. Edit the source under `app/`, then checkpoint when a coherent milestone is ready to inspect or share. The remote Sites builder runs `npm run build` against the pushed commit. Do not repeat install or build as a normal pre-checkpoint step.
-
-This starter does not use `wrangler.jsonc`.
-
-`install:ci` is intentionally a single, non-retrying `npm ci`. It refuses a concurrent install for the same project, consumes a matching image-seeded npm cache with `--prefer-offline` while retaining registry fallback for a missing cache object, otherwise downloads and verifies the complete vinext tarball recorded in `package-lock.json`, limits npm to one socket, and terminates a stalled install. `build` applies a short timeout and then validates the Sites artifact. These helpers target Linux and use GNU `timeout`; they are not native macOS scripts.
-
-Scripts that need writable project-scoped home, npm, XDG, and temporary paths use `scripts/sites-env.sh`. The `dev` and `start` scripts honor the caller's runtime environment and keep Wrangler logs inside the checkout. The generated `.sites-runtime/` directory is disposable and ignored by Git.
-
-## Included Shape
-
-- edit site code under `app/`
-- `app/chatgpt-auth.ts` provides optional dispatch-owned ChatGPT sign-in helpers
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/index.ts` reads the D1 binding from the Cloudflare Worker environment
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+npm ci
+npm run dev
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+L'interface est alors servie par Vite/Vinext. Les ressources locales D1 et R2 sont simulées conformément à `.openai/hosting.json` et `vite.config.ts`.
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+Commandes de contrôle :
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+```bash
+npm test
+npm run lint
+npm run audit:production
+npm run validate:artifact
+npm run db:generate
+```
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+`npm test` effectue d'abord une construction vérifiée puis exécute les tests Node : rendu PWA, sécurité des routes, codes agents, service worker et cohérence des migrations. La CI exécute cette commande sur chaque pull request et chaque push vers `main`.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+## Configuration d'exécution
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+Copier `.env.example` uniquement pour un environnement local. Dans Sites, déclarer les variables dans la configuration sécurisée du projet, jamais dans Git.
 
-## Diagnostic Commands
+| Variable | Obligatoire | Usage |
+|---|---:|---|
+| `OPENAI_API_KEY` | Non | Assistant IA ERP |
+| `OPENAI_MODEL` | Non | Modèle IA, valeur par défaut documentée dans `.env.example` |
+| `WAVE_API_KEY` | Non | Paiement Wave |
+| `WAVE_SIGNING_SECRET` | Non | Vérification des callbacks Wave |
+| `FLW_SECRET_KEY` | Non | Paiement Flutterwave |
 
-- `npm run install:ci`: perform the one bounded lockfile install
-- `npm run dev`: start the Vite/Vinext development server
-- `npm run build`: build and validate the deployable Sites artifact
-- `npm run start`: start the built Vinext application
-- `npm test`: build, validate, and verify the rendered development-preview metadata
-- `npm run validate:artifact`: recheck an existing artifact's manifest and ESM `default.fetch` export
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+Sans ces secrets, le cœur ERP reste opérationnel. Les routes IA ou paiement concernées répondent explicitement `503 setupRequired` au lieu de simuler un succès.
 
-Use build and validation commands for targeted diagnosis after a remote failure, not as part of the normal checkpoint path.
+## Base de données et migrations
 
-The timeout defaults can be overridden for a controlled canary with `SITES_INSTALL_TIMEOUT`, `SITES_INSTALL_KILL_AFTER`, `SITES_BUILD_TIMEOUT`, and `SITES_BUILD_KILL_AFTER`. A timeout fails the command; the helpers never retry an unchanged install or build.
+Le schéma applicatif est dans `db/schema.ts`. Les migrations ordonnées sont dans `drizzle/` et leur journal dans `drizzle/meta/_journal.json`.
 
-## Learn More
+Règles :
 
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+1. Modifier `db/schema.ts`.
+2. Générer une migration avec `npm run db:generate`.
+3. Relire le SQL ; ne jamais modifier une migration déjà appliquée.
+4. Exécuter `npm test`, qui vérifie que chaque entrée du journal possède exactement un fichier SQL.
+5. Déployer la nouvelle version par Sites afin que l'historique reste associé au commit publié.
+
+Avant une migration destructive, exporter D1 et sauvegarder les objets R2 concernés. Une restauration doit utiliser l'export D1 et la version R2 pris ensemble au même instant logique.
+
+## Publication et alignement
+
+Les trois références suivantes doivent toujours désigner le même commit :
+
+1. `main` sur GitHub ;
+2. le dépôt local canonique `C:\Users\HP\Downloads\Cabinet Nordik\3. Technologie\Exploit Suit™` ;
+3. la source puis la version déployée du projet Sites `appgprj_6a5bb71a4da08191ac1ea8d999e0324d`.
+
+Procédure de publication :
+
+1. Créer une branche, exécuter `npm test`, pousser et ouvrir une pull request.
+2. Attendre la réussite de GitHub Actions puis fusionner sans force-push.
+3. Mettre le dépôt canonique à jour avec `git pull --ff-only origin main`.
+4. Pousser exactement le SHA de `main` vers la source Sites.
+5. Construire et enregistrer une version Sites, la déployer, puis attendre l'état `success`.
+6. Comparer les trois SHA et contrôler les journaux Worker.
+
+## Retour arrière et reprise
+
+En cas d'incident applicatif :
+
+1. Suspendre les nouvelles écritures si l'intégrité des données est en doute.
+2. Identifier le dernier SHA GitHub et la dernière version Sites sains.
+3. Redéployer cette version Sites ; ne pas réécrire l'historique Git.
+4. Si une migration est en cause, restaurer l'export D1/R2 correspondant après validation métier.
+5. Créer un correctif sur une branche, repasser toute la CI et publier selon la procédure d'alignement.
+6. Vérifier `/`, `/erp`, les journaux Worker, l'ouverture des devis/factures et un parcours terrain hors ligne avant réouverture.
+
+## Sécurité et accès
+
+- Deux comptes explicitement configurés dans `app/crm/auth.ts` disposent du rôle super-administrateur.
+- Les autres utilisateurs doivent avoir une adhésion active à une entreprise et les permissions nécessaires.
+- Les invitations sont liées à l'adresse ChatGPT authentifiée, expirent et sont journalisées.
+- Les codes agents sont normalisés puis hachés avec PBKDF2-SHA-256 et un sel aléatoire.
+- Les routes de données vérifient le périmètre entreprise avant lecture ou écriture.
+- La politique d'accès Sites constitue une barrière supplémentaire et doit être élargie volontairement avant un pilote multi-utilisateur.
+
+## Validation avant mise en service
+
+- CI verte sur le SHA publié.
+- GitHub, dépôt canonique et Sites sur le même SHA.
+- Aucun secret dans Git ni dans les journaux.
+- Variables IA/paiement configurées uniquement si les fonctions sont activées.
+- Politique d'accès Sites et utilisateurs pilotes validés.
+- Test métier manuel : client → devis → acceptation → facture → paiement.
+- Test terrain manuel : installation PWA → intervention → photo/signature → perte réseau → resynchronisation.
+- Sauvegarde D1/R2 et procédure de restauration testées sur un environnement non productif.
+
+## Limites opérationnelles explicites
+
+L'activation réelle des paiements, de l'IA et d'un pilote multi-utilisateur dépend respectivement de secrets marchands, d'une clé OpenAI et d'une décision d'accès externe. Ces éléments ne peuvent pas être fabriqués par le code et doivent être fournis ou approuvés par le propriétaire du projet.

@@ -30,4 +30,5 @@ test("renders installable PWA metadata", async () => {
   assert.match(html, /<link(?=[^>]*\brel=["']manifest["'])(?=[^>]*\bhref=["']\/manifest\.webmanifest["'])[^>]*>/i);
   assert.match(html, /<meta(?=[^>]*\bname=["']theme-color["'])(?=[^>]*\bcontent=["']#a72436["'])[^>]*>/i);
   assert.match(html, /<link(?=[^>]*\brel=["']apple-touch-icon["'])(?=[^>]*\bhref=["']\/assets\/eeg-terrain-192\.png["'])[^>]*>/i);
+  assert.doesNotMatch(html, /\.vinext\/fonts\//i);
 });
