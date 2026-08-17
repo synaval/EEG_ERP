@@ -162,6 +162,13 @@
       "when": 1786331000000,
       "tag": "0022_offline_operation_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1786930500000,
+      "tag": "0023_ccv_flash_workflow",
+      "breakpoints": true
     }
   ]
 }

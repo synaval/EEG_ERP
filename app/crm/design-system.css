@@ -1,0 +1,370 @@
+/* ============================================================================
+   EEG BUSINESS SUITE — SOCLE DE CONCEPTION
+   Source unique de vérité : couleurs, typographie, espacements, états.
+   Chargé AVANT crm.css et erp.css : ces feuilles consomment les jetons d'ici.
+   Les alias historiques (--crm-*, --eeg-*, --erp-*) sont conservés et
+   repointés, de sorte que les 300 usages existants deviennent thématisables.
+   ========================================================================= */
+
+:root {
+  /* ---- Familles ---------------------------------------------------------- */
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif,
+    system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Cascadia Mono", monospace;
+
+  /* ---- Échelle typographique — en rem, plancher absolu 11 px -------------
+     Le rem respecte le réglage de taille de police du système : un opérateur
+     malvoyant peut agrandir toute l'application depuis son téléphone.        */
+  --fs-label: 0.6875rem; /* 11 px — étiquettes en capitales UNIQUEMENT       */
+  --fs-caption: 0.75rem; /* 12 px — légendes, métadonnées                    */
+  --fs-sm: 0.8125rem; /* 13 px — texte secondaire dense                      */
+  --fs-data: 0.875rem; /* 14 px — cellules de tableau, valeurs              */
+  --fs-base: 0.9375rem; /* 15 px — texte courant de l'application           */
+  --fs-md: 1rem; /* 16 px — texte de lecture, champs de saisie              */
+  --fs-lg: 1.125rem; /* 18 px — accroches, mode terrain                     */
+  --fs-h3: 1.25rem; /* 20 px                                                */
+  --fs-h2: 1.5rem; /* 24 px                                                 */
+  --fs-h1: 1.75rem; /* 28 px                                                */
+  --fs-display: 2.125rem; /* 34 px — titre de module                        */
+
+  --lh-tight: 1.2;
+  --lh-snug: 1.4;
+  --lh-base: 1.55;
+
+  --tracking-label: 0.08em;
+  --tracking-tight: -0.02em;
+
+  --weight-regular: 450;
+  --weight-medium: 550;
+  --weight-semi: 650;
+  --weight-bold: 750;
+
+  /* ---- Grille d'espacement — multiples de 4 ------------------------------ */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+
+  /* ---- Géométrie — l'angle droit est la signature industrielle du produit  */
+  --radius: 2px;
+  --radius-lg: 3px;
+  --radius-pill: 999px;
+
+  /* ---- Cibles tactiles --------------------------------------------------- */
+  --touch: 44px; /* minimum universel                                        */
+  --touch-field: 48px; /* parcours terrain, usage ganté                      */
+  --touch-critical: 56px; /* validation d'intervention, signature            */
+
+  /* ---- Encre et fonds — neutres tirés vers le graphite chaud de la marque  */
+  --ink: #23262a;
+  --ink-2: #545a62; /* texte secondaire — 6,0:1 sur blanc                    */
+  --ink-3: #6b727a; /* texte tertiaire — 4,6:1 sur blanc                     */
+  --ink-inverse: #ffffff;
+
+  --canvas: #f4f3f1; /* fond d'application, neutre chaud jamais gris pur     */
+  --surface: #ffffff; /* cartes, panneaux, tableaux                          */
+  --surface-2: #efedea; /* en-têtes de tableau, zones enfoncées              */
+  --surface-3: #e5e2de; /* survol des lignes, séparateurs pleins             */
+  --surface-dark: #23262a; /* barre latérale                                 */
+  --surface-dark-2: #2e3238;
+
+  --line: #dedbd7;
+  --line-soft: #eae7e3;
+  --line-hard: #c3bfba;
+
+  /* ---- Accent de marque — action, jamais alerte -------------------------- */
+  --brand: #a72436;
+  --brand-hover: #8e1e2e;
+  --brand-active: #801a29;
+  --brand-wash: #f9eef0;
+  --brand-on: #ffffff;
+
+  /* ---- Sémantique — le langage des macarons de contrôle réglementaire ----
+     Volontairement distinct de l'accent de marque : un opérateur doit
+     pouvoir distinguer « bouton d'action » de « non conforme ».             */
+  --ok: #1f7a4c;
+  --ok-wash: #e8f4ed;
+  --ok-line: #a9d7bf;
+
+  --warn: #a96608;
+  --warn-wash: #fbf1e0;
+  --warn-line: #e6c98c;
+
+  --crit: #b3263a;
+  --crit-wash: #fbeaec;
+  --crit-line: #e6a8b1;
+
+  --info: #2c5a78;
+  --info-wash: #e9f0f5;
+  --info-line: #a9c6d8;
+
+  /* ---- Élévation --------------------------------------------------------- */
+  --shadow-1: 0 1px 2px #23262a12;
+  --shadow-2: 0 1px 2px #23262a0f, 0 6px 18px #23262a0d;
+  --shadow-3: 0 2px 4px #23262a12, 0 18px 44px #23262a1f;
+  --shadow-pop: 0 24px 64px #23262a2e;
+
+  /* ---- Focus — un seul anneau, partout ----------------------------------- */
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand);
+  --focus-color: var(--brand);
+
+  /* ---- Mouvement --------------------------------------------------------- */
+  --ease: cubic-bezier(0.2, 0, 0.13, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 280ms;
+
+  --z-sticky: 20;
+  --z-nav: 40;
+  --z-pop: 60;
+  --z-modal: 100;
+  --z-toast: 120;
+
+  /* ======================================================================
+     ALIAS HISTORIQUES — repointés sur les jetons ci-dessus.
+     Chaque var() déjà présente dans erp.css devient thématisable sans
+     modification de la règle qui l'utilise.
+     ================================================================== */
+  --crm-red: var(--brand);
+  --crm-dark: var(--surface-dark);
+  --crm-bg: var(--canvas);
+  --crm-line: var(--line);
+  --crm-muted: var(--ink-2);
+  --erp-font: var(--font-sans);
+  --erp-blue: var(--ink-2);
+  --erp-steel: var(--ink-3);
+  --eeg-red: var(--brand);
+  --eeg-red-dark: var(--brand-active);
+  --eeg-graphite: var(--ink);
+  --eeg-steel: var(--ink-3);
+  --eeg-silver: var(--surface-3);
+}
+
+/* ==========================================================================
+   THÈME SOMBRE — postes de contrôle, usage nocturne, chantier de nuit.
+   Seuls les jetons sont redéfinis : aucun composant n'est restylé ici.
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e9e7e4;
+    --ink-2: #b3b8bd;
+    --ink-3: #8d939a;
+    --ink-inverse: #16181b;
+
+    --canvas: #131518;
+    --surface: #1d2025;
+    --surface-2: #262a30;
+    --surface-3: #2f343b;
+    --surface-dark: #0e1013;
+    --surface-dark-2: #191c21;
+
+    --line: #333940;
+    --line-soft: #272c32;
+    --line-hard: #474e57;
+
+    --brand: #e0596a;
+    --brand-hover: #ea6f7f;
+    --brand-active: #f08191;
+    --brand-wash: #331a1f;
+    --brand-on: #1a0d10;
+
+    --ok: #4fb583;
+    --ok-wash: #14261d;
+    --ok-line: #2c5c44;
+
+    --warn: #d9a04a;
+    --warn-wash: #2a2115;
+    --warn-line: #5c4623;
+
+    --crit: #ea7183;
+    --crit-wash: #32181d;
+    --crit-line: #63313b;
+
+    --info: #79aecd;
+    --info-wash: #16232b;
+    --info-line: #33505f;
+
+    --shadow-1: 0 1px 2px #00000059;
+    --shadow-2: 0 1px 2px #00000059, 0 6px 18px #00000047;
+    --shadow-3: 0 2px 4px #00000063, 0 18px 44px #00000059;
+    --shadow-pop: 0 24px 64px #00000075;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ink: #e9e7e4;
+  --ink-2: #b3b8bd;
+  --ink-3: #8d939a;
+  --ink-inverse: #16181b;
+  --canvas: #131518;
+  --surface: #1d2025;
+  --surface-2: #262a30;
+  --surface-3: #2f343b;
+  --surface-dark: #0e1013;
+  --surface-dark-2: #191c21;
+  --line: #333940;
+  --line-soft: #272c32;
+  --line-hard: #474e57;
+  --brand: #e0596a;
+  --brand-hover: #ea6f7f;
+  --brand-active: #f08191;
+  --brand-wash: #331a1f;
+  --brand-on: #1a0d10;
+  --ok: #4fb583;
+  --ok-wash: #14261d;
+  --ok-line: #2c5c44;
+  --warn: #d9a04a;
+  --warn-wash: #2a2115;
+  --warn-line: #5c4623;
+  --crit: #ea7183;
+  --crit-wash: #32181d;
+  --crit-line: #63313b;
+  --info: #79aecd;
+  --info-wash: #16232b;
+  --info-line: #33505f;
+  --shadow-1: 0 1px 2px #00000059;
+  --shadow-2: 0 1px 2px #00000059, 0 6px 18px #00000047;
+  --shadow-3: 0 2px 4px #00000063, 0 18px 44px #00000059;
+  --shadow-pop: 0 24px 64px #00000075;
+}
+
+:root[data-theme="light"] {
+  --ink: #23262a;
+  --ink-2: #545a62;
+  --ink-3: #6b727a;
+  --ink-inverse: #ffffff;
+  --canvas: #f4f3f1;
+  --surface: #ffffff;
+  --surface-2: #efedea;
+  --surface-3: #e5e2de;
+  --surface-dark: #23262a;
+  --surface-dark-2: #2e3238;
+  --line: #dedbd7;
+  --line-soft: #eae7e3;
+  --line-hard: #c3bfba;
+  --brand: #a72436;
+  --brand-hover: #8e1e2e;
+  --brand-active: #801a29;
+  --brand-wash: #f9eef0;
+  --brand-on: #ffffff;
+  --ok: #1f7a4c;
+  --ok-wash: #e8f4ed;
+  --ok-line: #a9d7bf;
+  --warn: #a96608;
+  --warn-wash: #fbf1e0;
+  --warn-line: #e6c98c;
+  --crit: #b3263a;
+  --crit-wash: #fbeaec;
+  --crit-line: #e6a8b1;
+  --info: #2c5a78;
+  --info-wash: #e9f0f5;
+  --info-line: #a9c6d8;
+  --shadow-1: 0 1px 2px #23262a12;
+  --shadow-2: 0 1px 2px #23262a0f, 0 6px 18px #23262a0d;
+  --shadow-3: 0 2px 4px #23262a12, 0 18px 44px #23262a1f;
+  --shadow-pop: 0 24px 64px #23262a2e;
+}
+
+/* ==========================================================================
+   MODE « GANTS ET SOLEIL » — chantier en extérieur, lecture à bout de bras.
+   Agrandit l'échelle et durcit le contraste sans changer une seule règle
+   de mise en page : tout passe par les jetons.
+   ========================================================================== */
+:root[data-density="field"] {
+  --fs-label: 0.8125rem;
+  --fs-caption: 0.875rem;
+  --fs-sm: 0.9375rem;
+  --fs-data: 1rem;
+  --fs-base: 1.0625rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.25rem;
+  --fs-h3: 1.375rem;
+  --fs-h2: 1.625rem;
+  --fs-h1: 1.875rem;
+  --touch: 48px;
+  --touch-field: 56px;
+  --ink-2: #3d434a;
+  --ink-3: #4e545c;
+  --line: #b9b5b0;
+  --line-hard: #8f8b86;
+}
+
+/* ==========================================================================
+   BASE
+   ========================================================================== */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Les chiffres s'alignent en colonne : l'œil compare sans effort. */
+table,
+.erp-kpi b,
+.crm-kpi b,
+.kpi strong,
+[data-numeric] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Un seul anneau de focus, sur toute l'application. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+/* Le focus au clic ne dessine rien : l'anneau est réservé au clavier. */
+:where(a, button, input, select, textarea, [tabindex]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+
+/* Barres de défilement discrètes, cohérentes avec le thème actif. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hard) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line-hard);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--radius-pill);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

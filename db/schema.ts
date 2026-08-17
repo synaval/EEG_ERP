@@ -625,6 +625,20 @@ export const criticalVerifications = sqliteTable("critical_verifications", {
   assetId: integer("asset_id").references(() => maintenanceAssets.id),
   verificationLevel: text("verification_level").notNull(),
   result: text("result").notNull(),
+  clientKey: text("client_key").unique(),
+  dicfDesign: text("dicf_design").notNull().default("compliant"),
+  dicfImplementation: text("dicf_implementation").notNull().default("compliant"),
+  dicfControl: text("dicf_control").notNull().default("compliant"),
+  dicfFollowUp: text("dicf_follow_up").notNull().default("compliant"),
+  controlState: text("control_state").notNull().default("active"),
+  erosionFactor: text("erosion_factor").notNull().default(""),
+  decision: text("decision").notNull().default("go"),
+  immediateAction: text("immediate_action").notNull().default(""),
+  justification: text("justification").notNull().default(""),
+  signature: text("signature").notNull().default(""),
+  language: text("language").notNull().default("fr"),
+  capturedAt: text("captured_at").notNull().default(""),
+  offlineDurationS: integer("offline_duration_s").notNull().default(0),
   evidence: text("evidence").notNull(),
   verifier: text("verifier").notNull(),
   latitude: text("latitude").notNull().default(""),
@@ -632,6 +646,22 @@ export const criticalVerifications = sqliteTable("critical_verifications", {
   verifiedAt: text("verified_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const criticalControlActions = sqliteTable("critical_control_actions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  verificationId: integer("verification_id").notNull().references(() => criticalVerifications.id),
+  controlId: integer("control_id").notNull().references(() => criticalControls.id),
+  title: text("title").notNull(),
+  actionType: text("action_type").notNull().default("corrective"),
+  owner: text("owner").notNull(),
+  dueDate: text("due_date").notNull(),
+  status: text("status").notNull().default("open"),
+  effectivenessReview: text("effectiveness_review").notNull().default(""),
+  effectivenessValidatedBy: text("effectiveness_validated_by").notNull().default(""),
+  closedAt: text("closed_at").notNull().default(""),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [index("critical_control_actions_company_status_idx").on(table.companyId, table.status)]);
 
 export const incidentReports = sqliteTable("incident_reports", {
   id: integer("id").primaryKey({ autoIncrement: true }),

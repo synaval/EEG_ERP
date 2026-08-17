@@ -7,6 +7,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { SortableHead, TablePager, useSortedPage } from "./ux";
 
 type Row = Record<string, string | number | boolean | null> & { id: number };
 type ProcurementData = {
@@ -606,6 +607,14 @@ function Consultations({
 }
 
 function ConsultationRegister({ data }: { data: ProcurementData }) {
+  const registre = useSortedPage(data.consultations, [
+    { label: "Référence", field: "reference" },
+    { label: "Objet", field: "title" },
+    { label: "Règle", field: "procurementRule" },
+    { label: "Critères" },
+    { label: "Offres" },
+    { label: "Statut", field: "status" },
+  ]);
   return (
     <section className="proc-register">
       <header>
@@ -614,18 +623,9 @@ function ConsultationRegister({ data }: { data: ProcurementData }) {
       </header>
       <div className="proc-table-wrap">
         <table>
-          <thead>
-            <tr>
-              <th>Référence</th>
-              <th>Objet</th>
-              <th>Règle</th>
-              <th>Critères</th>
-              <th>Offres</th>
-              <th>Statut</th>
-            </tr>
-          </thead>
+          <SortableHead {...registre} />
           <tbody>
-            {data.consultations.map((row) => {
+            {registre.rows.map((row) => {
               const criteria = data.criteria.filter(
                 (item) => item.consultationId === row.id,
               );
@@ -666,6 +666,7 @@ function ConsultationRegister({ data }: { data: ProcurementData }) {
             )}
           </tbody>
         </table>
+        <TablePager {...registre} />
       </div>
     </section>
   );
@@ -1649,6 +1650,14 @@ function Evidence({
 }
 
 function Orders({ data }: { data: ProcurementData }) {
+  const commandes = useSortedPage(data.purchaseOrders, [
+    { label: "Commande", field: "number" },
+    { label: "Partenaire", field: "supplierId" },
+    { label: "Type", field: "orderType" },
+    { label: "Exigences" },
+    { label: "Contrôle" },
+    { label: "Statut", field: "status" },
+  ]);
   return (
     <section className="proc-register">
       <header>
@@ -1657,9 +1666,9 @@ function Orders({ data }: { data: ProcurementData }) {
       </header>
       <div className="proc-table-wrap">
         <table>
-          <thead><tr><th>Commande</th><th>Partenaire</th><th>Type</th><th>Exigences</th><th>Contrôle</th><th>Statut</th></tr></thead>
+          <SortableHead {...commandes} />
           <tbody>
-            {data.purchaseOrders.map((order) => (
+            {commandes.rows.map((order) => (
               <tr key={order.id}>
                 <td><b>{order.number}</b><small>{order.title} · {money(order.totalXof)}</small></td>
                 <td>{byId(data.suppliers, order.supplierId)?.name}</td>
@@ -1672,6 +1681,7 @@ function Orders({ data }: { data: ProcurementData }) {
             {!data.purchaseOrders.length && <tr><td colSpan={6} className="empty">Aucune commande fournisseur.</td></tr>}
           </tbody>
         </table>
+        <TablePager {...commandes} />
       </div>
     </section>
   );

@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { queueOperation } from "../../lib/offline";
+import { SortableHead, TablePager, useSortedPage } from "./ux";
 import GmaoOperations from "./GmaoOperations";
 
 type Row = Record<string, string | number | boolean | null> & { id: number };
@@ -419,6 +420,16 @@ export default function AssetManagement({
       return matchText && (!typeFilter || String(asset.assetTypeId) === typeFilter) && (!statusFilter || asset.status === statusFilter);
     });
   }, [data.assets, query, search, typeFilter, statusFilter]);
+  const parc = useSortedPage(filtered, [
+    { label: "Actif", field: "name" },
+    { label: "Type", field: "assetType" },
+    { label: "Site / position", field: "location" },
+    { label: "Statut", field: "status" },
+    { label: "Dernier contrôle", field: "lastMaintenance" },
+    { label: "Prochain contrôle", field: "nextControlAt" },
+    { label: "Actions" },
+    { label: "QR / VGP" },
+  ]);
 
   if (loading) return <div className="asset-loading">Chargement du parc d’actifs…</div>;
   return (
@@ -460,8 +471,8 @@ export default function AssetManagement({
             {selected.length > 0 && <div className="asset-bulk"><b>{selected.length} sélectionné{selected.length > 1 ? "s" : ""}</b><a href={`/api/erp/assets/${selected[0]}/macaron`} target="_blank">Créer le macaron QR</a><button onClick={() => setSelected([])}>Tout effacer</button></div>}
             <div className="asset-table-wrap">
               <table className="asset-table">
-                <thead><tr><th><input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length > 0 && selected.length === filtered.length} onChange={(event) => setSelected(event.target.checked ? filtered.map((asset) => asset.id) : [])} /></th><th>Actif</th><th>Type</th><th>Site / position</th><th>Statut</th><th>Dernier contrôle</th><th>Prochain contrôle</th><th>Actions</th><th>QR / VGP</th></tr></thead>
-                <tbody>{filtered.map((asset) => {
+                <SortableHead {...parc} lead={<input type="checkbox" aria-label="Tout sélectionner" checked={filtered.length > 0 && selected.length === filtered.length} onChange={(event) => setSelected(event.target.checked ? filtered.map((asset) => asset.id) : [])} />} />
+                <tbody>{parc.rows.map((asset) => {
                   const openActions = data.actions.filter((action) => Number(action.assetId) === asset.id && action.status !== "completed").length;
                   const lastInspection = data.inspections.find((inspection) => Number(inspection.assetId) === asset.id);
                   return <tr key={asset.id} onDoubleClick={() => setProfileId(asset.id)}>
@@ -477,6 +488,7 @@ export default function AssetManagement({
                   </tr>;
                 })}</tbody>
               </table>
+              <TablePager {...parc} />
               {!filtered.length && <Empty icon="◇" title="Aucun actif trouvé" text="Ajustez vos filtres ou ajoutez le premier actif de ce parc." action="Ajouter un actif" onAction={open} />}
             </div>
           </section>
@@ -665,16 +677,32 @@ function Empty({ icon, title, text, action, onAction }: { icon: string; title: s
 }
 
 function OperationsList({ title, rows, assets, columns, empty, onAsset }: { title: string; rows: Row[]; assets: Asset[]; columns: string[]; empty: string; onAsset: (id: number) => void }) {
+  const liste = useSortedPage(rows, useMemo(() => [
+    { label: "Actif", field: "assetId" },
+    { label: "Désignation", field: "title" },
+    ...columns.map((column) => ({ label: display(column), field: column })),
+  ], [columns]));
   return <section className="asset-list-card asset-operations"><header><div><small>SUIVI OPÉRATIONNEL</small><h2>{title}</h2></div><span>{rows.length} enregistrement{rows.length > 1 ? "s" : ""}</span></header>
-    {rows.length ? <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Actif</th><th>Désignation</th>{columns.map((column) => <th key={column}>{display(column)}</th>)}</tr></thead><tbody>{rows.map((row) => { const asset = byId(assets, row.assetId); return <tr key={row.id}><td><button className="asset-row-link" onClick={() => asset && onAsset(asset.id)}>{asset?.name || `Actif #${row.assetId}`}</button></td><td>{String(row.title || row.name || row.templateName || "—")}</td>{columns.map((column) => <td key={column}>{column.toLowerCase().includes("date") ? date(row[column]) : display(row[column])}</td>)}</tr>; })}</tbody></table></div> : <Empty icon="✓" title={empty} text="Les nouveaux éléments apparaîtront ici automatiquement." />}
+    {rows.length ? <div className="asset-table-wrap"><table className="asset-table"><SortableHead {...liste} /><tbody>{liste.rows.map((row) => { const asset = byId(assets, row.assetId); return <tr key={row.id}><td><button className="asset-row-link" onClick={() => asset && onAsset(asset.id)}>{asset?.name || `Actif #${row.assetId}`}</button></td><td>{String(row.title || row.name || row.templateName || "—")}</td>{columns.map((column) => <td key={column}>{column.toLowerCase().includes("date") ? date(row[column]) : display(row[column])}</td>)}</tr>; })}</tbody></table><TablePager {...liste} /></div> : <Empty icon="✓" title={empty} text="Les nouveaux éléments apparaîtront ici automatiquement." />}
   </section>;
 }
 
 function RegulatorySchedule({ rows, sites, onAsset }: { rows: Asset[]; sites: Row[]; onAsset: (id: number) => void }) {
   const order: Record<string, number> = { overdue: 0, due_soon: 1, not_scheduled: 2, scheduled: 3, valid: 4 };
   const sorted = [...rows].sort((left, right) => (order[left.scheduleStatus] ?? 9) - (order[right.scheduleStatus] ?? 9) || String(left.nextControlAt).localeCompare(String(right.nextControlAt)));
+  // Le tri métier (retards d'abord) reste l'ordre par défaut ; un clic sur une
+  // colonne le remplace, un troisième clic le rétablit.
+  const echeancier = useSortedPage(sorted, [
+    { label: "Équipement", field: "name" },
+    { label: "Site", field: "location" },
+    { label: "État échéance", field: "scheduleStatus" },
+    { label: "Prochain contrôle", field: "nextControlAt" },
+    { label: "Intervention", field: "nextInterventionAt" },
+    { label: "Périodicité", field: "controlFrequencyMonths" },
+    { label: "Automatisation", field: "autoReschedule" },
+  ]);
   return <section className="asset-list-card asset-operations regulatory-schedule"><header><div><small>ÉCHÉANCIER RÉGLEMENTAIRE</small><h2>Contrôles automatiquement reprogrammés</h2><p>Chaque contrôle clôturé génère l’intervention suivante, met à jour le plan et notifie les équipes.</p></div><span>{rows.length} équipement{rows.length > 1 ? "s" : ""} suivi{rows.length > 1 ? "s" : ""}</span></header>
-    {sorted.length ? <div className="asset-table-wrap"><table className="asset-table"><thead><tr><th>Équipement</th><th>Site</th><th>État échéance</th><th>Prochain contrôle</th><th>Intervention</th><th>Périodicité</th><th>Automatisation</th></tr></thead><tbody>{sorted.map((asset) => <tr key={asset.id}><td><button className="asset-row-link" onClick={() => onAsset(asset.id)}><b>{asset.name}</b><small>{asset.uniqueCode}</small></button></td><td>{String(byId(sites, asset.siteId)?.name || asset.location || "Site non défini")}</td><td><Status value={asset.scheduleStatus} />{asset.daysRemaining !== null && <small>{asset.daysRemaining < 0 ? `${Math.abs(asset.daysRemaining)} j de retard` : `${asset.daysRemaining} j restants`}</small>}</td><td><b>{date(asset.nextControlAt)}</b></td><td>{asset.nextInterventionId ? <><Status value={asset.nextInterventionStatus || "planned"} /><small>#{asset.nextInterventionId} · {date(asset.nextInterventionAt)}</small></> : <Status value="not_scheduled" />}</td><td>Tous les {asset.controlFrequencyMonths} mois</td><td><Status value={asset.autoReschedule ? "scheduled" : "not_scheduled"} /><small>Alerte J-{asset.reminderDaysBefore}</small></td></tr>)}</tbody></table></div> : <Empty icon="↻" title="Aucun équipement réglementé" text="Activez « Soumis à contrôle obligatoire » dans la fiche d’un équipement." />}
+    {sorted.length ? <div className="asset-table-wrap"><table className="asset-table"><SortableHead {...echeancier} /><tbody>{echeancier.rows.map((asset) => <tr key={asset.id}><td><button className="asset-row-link" onClick={() => onAsset(asset.id)}><b>{asset.name}</b><small>{asset.uniqueCode}</small></button></td><td>{String(byId(sites, asset.siteId)?.name || asset.location || "Site non défini")}</td><td><Status value={asset.scheduleStatus} />{asset.daysRemaining !== null && <small>{asset.daysRemaining < 0 ? `${Math.abs(asset.daysRemaining)} j de retard` : `${asset.daysRemaining} j restants`}</small>}</td><td><b>{date(asset.nextControlAt)}</b></td><td>{asset.nextInterventionId ? <><Status value={asset.nextInterventionStatus || "planned"} /><small>#{asset.nextInterventionId} · {date(asset.nextInterventionAt)}</small></> : <Status value="not_scheduled" />}</td><td>Tous les {asset.controlFrequencyMonths} mois</td><td><Status value={asset.autoReschedule ? "scheduled" : "not_scheduled"} /><small>Alerte J-{asset.reminderDaysBefore}</small></td></tr>)}</tbody></table><TablePager {...echeancier} /></div> : <Empty icon="↻" title="Aucun équipement réglementé" text="Activez « Soumis à contrôle obligatoire » dans la fiche d’un équipement." />}
   </section>;
 }
 

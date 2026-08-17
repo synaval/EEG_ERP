@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import "../../crm/design-system.css";
 import "./equipment.css";
 
 type Equipment = {

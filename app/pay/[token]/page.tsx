@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import "../../crm/design-system.css";
 import "./pay.css";
 
 type PaymentPageData = { document: { number:string; kind:string; title:string; totalXof:number; depositPercent:number; status:string; dueDate:string }; client?: { name:string; company:string } };

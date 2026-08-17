@@ -3,9 +3,11 @@ import { requireChatGPTUser } from "../chatgpt-auth";
 import { getCrmUser } from "./auth";
 import EegErpApp from "./EegErpApp";
 import "@fontsource-variable/plus-jakarta-sans";
+import "./design-system.css";
 import "./crm.css";
 import "./crm-ops.css";
 import "./erp.css";
+import "./ergonomics.css";
 
 export const dynamic = "force-dynamic";
 

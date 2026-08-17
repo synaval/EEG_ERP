@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { SortableHead, TablePager, useSortedPage } from "./ux";
 
 type Row = Record<string, string | number | boolean | null> & { id: number };
 type GmaoData = {
@@ -338,6 +339,17 @@ function Corrective({
   disabled: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const ordres = useSortedPage(data.workOrders, [
+    { label: "Référence", field: "reference" },
+    { label: "Équipement", field: "assetId" },
+    { label: "Objet", field: "title" },
+    { label: "Origine", field: "source" },
+    { label: "Priorité", field: "priority" },
+    { label: "Statut", field: "status" },
+    { label: "Arrêt", field: "downtimeMinutes" },
+    { label: "Coût", field: "laborCostXof" },
+    { label: "" },
+  ]);
   const selected = byId(data.workOrders, selectedId);
   const selectedAsset = selected ? byId(data.assets, selected.assetId) : null;
   const selectedPhoto = selected
@@ -413,8 +425,8 @@ function Corrective({
         <header><small>CYCLE CORRECTIF</small><h3>Ordres de maintenance</h3></header>
         <div className="gmao-table-wrap">
           <table className="gmao-table">
-            <thead><tr><th>Référence</th><th>Équipement</th><th>Objet</th><th>Origine</th><th>Priorité</th><th>Statut</th><th>Arrêt</th><th>Coût</th><th></th></tr></thead>
-            <tbody>{data.workOrders.map((row) => (
+            <SortableHead {...ordres} />
+            <tbody>{ordres.rows.map((row) => (
               <tr key={row.id}>
                 <td><b>{String(row.reference)}</b><small>{date(row.reportedAt)}</small></td>
                 <td>{String(byId(data.assets, row.assetId)?.name || "—")}</td>
@@ -428,6 +440,7 @@ function Corrective({
               </tr>
             ))}</tbody>
           </table>
+          <TablePager {...ordres} />
           {!data.workOrders.length && <p className="gmao-empty-copy">Aucun ordre de maintenance.</p>}
         </div>
       </section>
@@ -444,6 +457,24 @@ function Spares({
   post: (payload: Record<string, unknown>) => Promise<unknown>;
   disabled: boolean;
 }) {
+  const stocks = useSortedPage(data.inventory, [
+    { label: "Référence", field: "sku" },
+    { label: "Article", field: "name" },
+    { label: "Stock", field: "quantity" },
+    { label: "Réservé", field: "reservedQuantity" },
+    { label: "Disponible" },
+    { label: "Seuil", field: "minimumStock" },
+    { label: "Valeur", field: "unitCostXof" },
+  ]);
+  const commandes = useSortedPage(data.purchaseOrders, [
+    { label: "Commande", field: "number" },
+    { label: "Article", field: "inventoryItemId" },
+    { label: "Fournisseur", field: "supplierId" },
+    { label: "Demandé", field: "requestedQuantity" },
+    { label: "Reçu", field: "receivedQuantity" },
+    { label: "Statut", field: "status" },
+    { label: "" },
+  ]);
   return (
     <>
       <section className="gmao-kpi-strip">
@@ -471,11 +502,11 @@ function Spares({
       </div>
       <section className="gmao-panel">
         <header><small>STOCK TENANTISÉ</small><h3>Disponibilité des pièces</h3></header>
-        <div className="gmao-table-wrap"><table className="gmao-table"><thead><tr><th>Référence</th><th>Article</th><th>Stock</th><th>Réservé</th><th>Disponible</th><th>Seuil</th><th>Valeur</th></tr></thead><tbody>{data.inventory.map((row) => { const available = Number(row.quantity) - Number(row.reservedQuantity); return <tr key={row.id}><td><b>{String(row.sku)}</b></td><td>{String(row.name)}</td><td>{Number(row.quantity)}</td><td>{Number(row.reservedQuantity)}</td><td><Status value={available <= Number(row.minimumStock) ? "critical" : "active"} /> {available}</td><td>{Number(row.minimumStock)}</td><td>{money(Number(row.quantity) * Number(row.unitCostXof))}</td></tr>; })}</tbody></table></div>
+        <div className="gmao-table-wrap"><table className="gmao-table"><SortableHead {...stocks} /><tbody>{stocks.rows.map((row) => { const available = Number(row.quantity) - Number(row.reservedQuantity); return <tr key={row.id}><td><b>{String(row.sku)}</b></td><td>{String(row.name)}</td><td>{Number(row.quantity)}</td><td>{Number(row.reservedQuantity)}</td><td><Status value={available <= Number(row.minimumStock) ? "critical" : "active"} /> {available}</td><td>{Number(row.minimumStock)}</td><td>{money(Number(row.quantity) * Number(row.unitCostXof))}</td></tr>; })}</tbody></table><TablePager {...stocks} /></div>
       </section>
       <section className="gmao-panel">
         <header><small>COMMANDES FOURNISSEURS</small><h3>Réceptions et réapprovisionnements</h3></header>
-        <div className="gmao-table-wrap"><table className="gmao-table"><thead><tr><th>Commande</th><th>Article</th><th>Fournisseur</th><th>Demandé</th><th>Reçu</th><th>Statut</th><th></th></tr></thead><tbody>{data.purchaseOrders.map((row) => <tr key={row.id}><td><b>{String(row.number)}</b></td><td>{String(byId(data.inventory, row.inventoryItemId)?.name || row.title)}</td><td>{String(byId(data.suppliers, row.supplierId)?.name || "—")}</td><td>{Number(row.requestedQuantity)}</td><td>{Number(row.receivedQuantity)}</td><td><Status value={row.status} /></td><td>{!["received", "cancelled"].includes(String(row.status)) && <button disabled={disabled} onClick={() => void post({ action: "receivePurchase", purchaseOrderId: row.id, quantity: Math.max(1, Number(row.requestedQuantity) - Number(row.receivedQuantity)) })}>Réceptionner le solde</button>}</td></tr>)}</tbody></table></div>
+        <div className="gmao-table-wrap"><table className="gmao-table"><SortableHead {...commandes} /><tbody>{commandes.rows.map((row) => <tr key={row.id}><td><b>{String(row.number)}</b></td><td>{String(byId(data.inventory, row.inventoryItemId)?.name || row.title)}</td><td>{String(byId(data.suppliers, row.supplierId)?.name || "—")}</td><td>{Number(row.requestedQuantity)}</td><td>{Number(row.receivedQuantity)}</td><td><Status value={row.status} /></td><td>{!["received", "cancelled"].includes(String(row.status)) && <button disabled={disabled} onClick={() => void post({ action: "receivePurchase", purchaseOrderId: row.id, quantity: Math.max(1, Number(row.requestedQuantity) - Number(row.receivedQuantity)) })}>Réceptionner le solde</button>}</td></tr>)}</tbody></table><TablePager {...commandes} /></div>
       </section>
     </>
   );
@@ -490,6 +521,14 @@ function Performance({
   post: (payload: Record<string, unknown>) => Promise<unknown>;
   disabled: boolean;
 }) {
+  const couts = useSortedPage(data.workOrders, [
+    { label: "Ordre", field: "reference" },
+    { label: "Équipement", field: "assetId" },
+    { label: "Main-d’œuvre", field: "laborCostXof" },
+    { label: "Pièces", field: "partsCostXof" },
+    { label: "Externe", field: "externalCostXof" },
+    { label: "Total" },
+  ]);
   return (
     <>
       <section className="gmao-performance-hero">
@@ -521,7 +560,7 @@ function Performance({
       </div>
       <section className="gmao-panel">
         <header><small>ANALYSE DES COÛTS</small><h3>Coût complet par ordre de maintenance</h3></header>
-        <div className="gmao-table-wrap"><table className="gmao-table"><thead><tr><th>Ordre</th><th>Équipement</th><th>Main-d’œuvre</th><th>Pièces</th><th>Externe</th><th>Total</th></tr></thead><tbody>{data.workOrders.map((row) => { const total = Number(row.laborCostXof) + Number(row.partsCostXof) + Number(row.externalCostXof); return <tr key={row.id}><td><b>{String(row.reference)}</b></td><td>{String(byId(data.assets, row.assetId)?.name || "—")}</td><td>{money(row.laborCostXof)}</td><td>{money(row.partsCostXof)}</td><td>{money(row.externalCostXof)}</td><td><b>{money(total)}</b></td></tr>; })}</tbody></table></div>
+        <div className="gmao-table-wrap"><table className="gmao-table"><SortableHead {...couts} /><tbody>{couts.rows.map((row) => { const total = Number(row.laborCostXof) + Number(row.partsCostXof) + Number(row.externalCostXof); return <tr key={row.id}><td><b>{String(row.reference)}</b></td><td>{String(byId(data.assets, row.assetId)?.name || "—")}</td><td>{money(row.laborCostXof)}</td><td>{money(row.partsCostXof)}</td><td>{money(row.externalCostXof)}</td><td><b>{money(total)}</b></td></tr>; })}</tbody></table><TablePager {...couts} /></div>
       </section>
     </>
   );

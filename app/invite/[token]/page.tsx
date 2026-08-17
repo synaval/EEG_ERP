@@ -1,5 +1,6 @@
 import { requireChatGPTUser } from "../../chatgpt-auth";
 import InviteAcceptance from "./InviteAcceptance";
+import "../../crm/design-system.css";
 import "./invite.css";
 
 export const dynamic = "force-dynamic";

@@ -1,0 +1,960 @@
+/* ============================================================================
+   EEG BUSINESS SUITE — COUCHE ERGONOMIQUE
+   Chargée en dernier. Corrige ce que la tokenisation ne peut pas corriger
+   seule : cibles tactiles, focus, débordements après agrandissement du texte,
+   états de chargement, retours d'action, ergonomie des tableaux.
+   ========================================================================= */
+
+/* ==========================================================================
+   1. CIBLES TACTILES — plus rien en dessous de 44 px
+   ========================================================================== */
+/* `:not(...)` porte la spécificité à (0,2,1) : plusieurs règles d'erp.css
+   descendent à 34 px sur des sélecteurs imbriqués comme
+   `.module-navbar nav button`, et une simple règle `.erp-shell button`
+   perdrait l'arbitrage. Aucune de ces surcharges n'a besoin de !important. */
+.erp-shell button:not(.erp-sort, .erp-th-label),
+.erp-shell .btn,
+.erp-shell a.btn,
+.erp-shell input:not([type="checkbox"], [type="radio"]),
+.erp-shell select,
+.erp-shell .submit {
+  min-height: var(--touch);
+  font-family: var(--font-sans);
+}
+
+.erp-shell button,
+.erp-shell .submit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  border-radius: var(--radius);
+  font-weight: var(--weight-semi);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+/* Seules les commandes autonomes se centrent. Les entrées de liste — menu,
+   résultats de recherche, notifications — restent alignées à gauche. */
+.erp-shell .primary,
+.erp-shell .submit,
+.erp-shell .verify-submit,
+.erp-shell .btn,
+.erp-shell .erp-pref-toggle,
+.erp-shell .notification-trigger,
+.erp-shell .erp-sidebar-toggle,
+.erp-shell .sync-cloud,
+.erp-shell .mobile-qr-trigger,
+.erp-shell .install-compact,
+.terrain-fab {
+  justify-content: center;
+}
+.erp-shell .primary,
+.erp-shell .submit,
+.erp-shell .verify-submit,
+.erp-shell .btn,
+.erp-shell .install-compact {
+  padding-inline: var(--sp-4);
+}
+
+/* Les boutons qui n'existent que pour porter une icône restent carrés. */
+.erp-shell .notification-trigger,
+.erp-shell .erp-sidebar-toggle,
+.erp-shell .sync-cloud,
+.erp-shell .mobile-qr-trigger,
+.erp-shell .modal > header button,
+.erp-shell .erp-icon-button {
+  width: var(--touch);
+  min-width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+}
+
+.erp-shell textarea {
+  min-height: calc(var(--touch) * 2);
+  font-family: var(--font-sans);
+}
+
+/* Les cases à cocher natives font 13 px. On les porte à 24 px — le minimum
+   WCAG pour une cible — et on élargit la zone cliquable par le calage. */
+.erp-shell input[type="checkbox"],
+.erp-shell input[type="radio"] {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: var(--sp-2);
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+:root[data-density="field"] .erp-shell input[type="checkbox"],
+:root[data-density="field"] .erp-shell input[type="radio"] {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+}
+
+/* Les champs de saisie passent à 16 px : en dessous, iOS zoome à la mise au point. */
+.erp-shell input,
+.erp-shell select,
+.erp-shell textarea,
+.crm-form input,
+.crm-form select,
+.crm-form textarea {
+  font-size: var(--fs-md);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-hard);
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+}
+
+.erp-shell input::placeholder,
+.erp-shell textarea::placeholder {
+  color: var(--ink-3);
+}
+
+.erp-shell input:hover,
+.erp-shell select:hover,
+.erp-shell textarea:hover {
+  border-color: var(--ink-3);
+}
+
+.erp-shell input:focus,
+.erp-shell select:focus,
+.erp-shell textarea:focus {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+}
+
+.erp-shell input:disabled,
+.erp-shell select:disabled,
+.erp-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   2. BOUTONS — hiérarchie explicite : une seule action primaire par écran
+   ========================================================================== */
+.erp-shell .primary,
+.erp-shell .submit,
+.erp-shell .verify-submit,
+.erp-shell .btn.primary {
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  color: var(--brand-on);
+}
+.erp-shell .primary:hover,
+.erp-shell .submit:hover,
+.erp-shell .verify-submit:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+.erp-shell .primary:active,
+.erp-shell .submit:active {
+  background: var(--brand-active);
+}
+
+/* ==========================================================================
+   3. FOCUS — visible partout, y compris sur la barre latérale sombre
+   ========================================================================== */
+.erp-side button:focus-visible,
+.erp-side a:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+.erp-shell button:focus-visible,
+.erp-shell a:focus-visible,
+.erp-shell [tabindex]:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* Cible de saut : le clavier atteint le contenu sans traverser 25 entrées de menu. */
+.erp-skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: var(--z-toast);
+  background: var(--brand);
+  color: var(--brand-on);
+  padding: var(--sp-3) var(--sp-4);
+  font-weight: var(--weight-semi);
+}
+.erp-skip:focus {
+  left: var(--sp-3);
+  top: var(--sp-3);
+}
+
+/* ==========================================================================
+   4. GARDE-FOUS DE MISE EN PAGE
+   Le texte a grandi d'environ 50 % : les grilles fixes doivent respirer.
+   ========================================================================== */
+.erp-shell :where(section, article, div, header, footer, nav) {
+  min-width: 0;
+}
+
+/* Les grilles de cartes passent en auto-fit : plus de colonnes écrasées. */
+.erp-shell .crm-kpis,
+.erp-shell .kpis,
+.erp-shell .erp-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.erp-shell .crm-mue-grid,
+.erp-shell .control-grid,
+.erp-shell .action-board {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+.erp-shell .verify-results {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+/* La barre latérale s'élargit pour accueillir les libellés à 13-15 px.
+   Spécificité (0,2,0) : erp.css pose plusieurs largeurs concurrentes. */
+.crm-shell.erp-shell {
+  grid-template-columns: 288px minmax(0, 1fr);
+}
+.crm-shell.erp-shell.erp-collapsed {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+.crm-shell.erp-shell > .erp-side {
+  width: auto;
+  max-width: none;
+}
+/* Le repli mobile doit rester prioritaire malgré la spécificité ci-dessus. */
+@media (max-width: 900px) {
+  .crm-shell.erp-shell,
+  .crm-shell.erp-shell.erp-collapsed {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* crm.css applique `.crm-side nav button span { width:20px }` : la règle
+   visait l'icône mais frappait aussi le libellé, qui se retrouvait comprimé
+   dans une colonne de 20 px. On sépare explicitement les deux rôles. */
+.erp-side nav button .erp-nav-icon,
+.erp-side .erp-nav-home .erp-nav-icon,
+.erp-side .erp-group-dot {
+  width: 24px;
+  min-width: 24px;
+  flex: 0 0 24px;
+  font-size: var(--fs-md);
+  text-align: center;
+}
+.erp-side nav button .erp-nav-label,
+.erp-side .erp-nav-home .erp-nav-label {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: normal;
+  line-height: var(--lh-snug);
+}
+
+/* Les entrées de menu sont verrouillées en !important dans erp.css. */
+.erp-shell .erp-nav-children button,
+.erp-shell .erp-side nav button,
+.erp-shell .erp-nav-home,
+.erp-shell .erp-nav-group-trigger,
+.erp-shell .hse-plan-trigger {
+  min-height: var(--touch) !important;
+  padding-block: var(--sp-2) !important;
+  justify-content: flex-start;
+}
+
+/* Le nom du tenant actif ne doit jamais être tronqué : c'est l'information
+   qui dit à l'utilisateur sur quelle entreprise il est en train d'écrire. */
+.erp-shell .tenant-switcher {
+  min-width: 0;
+}
+.erp-shell .tenant-switcher > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.erp-shell .tenant-switcher select {
+  width: 100%;
+  min-width: 148px;
+  max-width: 260px;
+  text-overflow: ellipsis;
+}
+
+/* Sur mobile, erp.css masque le sélecteur de tenant de la barre supérieure.
+   L'utilisateur ne savait donc plus dans quelle entreprise il écrivait. Le
+   bandeau ci-dessous rétablit cette information — et le moyen d'en changer. */
+.erp-tenant-mobile {
+  display: none;
+}
+@media (max-width: 900px) {
+  .erp-tenant-mobile {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    margin-bottom: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--brand);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .erp-tenant-mobile > span {
+    color: var(--brand);
+    font-size: var(--fs-md);
+  }
+  .erp-tenant-mobile label {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .erp-tenant-mobile small {
+    font-size: var(--fs-label);
+    font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .erp-tenant-mobile select {
+    width: 100%;
+    min-height: var(--touch);
+    border: 0 !important;
+    background: none;
+    padding: 0;
+    font-size: var(--fs-md);
+    font-weight: var(--weight-semi);
+    color: var(--ink);
+  }
+}
+
+/* Tout conteneur large défile pour lui-même : le corps de page ne part jamais de côté. */
+.erp-shell .table-wrap,
+.erp-shell .crm-method,
+.erp-shell .kanban,
+.erp-shell .erp-scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+body {
+  overflow-x: hidden;
+}
+
+/* ==========================================================================
+   5. TYPOGRAPHIE APPLIQUÉE
+   ========================================================================== */
+/* Le navigateur réduit `small` à 0,8× son parent : dans une cellule à 12 px,
+   cela redescend à 9,6 px. `:where()` garde une spécificité nulle, si bien que
+   toute règle explicite d'erp.css continue de primer — seuls les `small` sans
+   taille définie sont rattrapés, avec un plancher à 11 px. */
+.erp-shell :where(small) {
+  font-size: max(var(--fs-label), 0.85em);
+}
+
+/* Les étiquettes étaient en 900 à 7 px. À 12 px, c'est un cri. */
+.erp-shell small,
+.erp-shell dt,
+.erp-shell th,
+.erp-shell .lbl {
+  font-weight: var(--weight-semi);
+}
+.erp-shell th {
+  letter-spacing: var(--tracking-label);
+  color: var(--ink-2);
+}
+
+/* Les titres retrouvent une graisse et un crénage cohérents. */
+.erp-shell h1,
+.erp-shell h2,
+.erp-shell h3 {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--lh-tight);
+  text-wrap: balance;
+}
+
+/* Références machine, montants, matricules : en chasse fixe, alignés. */
+.erp-shell .erp-ref,
+.erp-shell code,
+.erp-shell [data-numeric],
+.erp-shell td.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-shell p {
+  line-height: var(--lh-base);
+}
+
+/* ==========================================================================
+   6. TABLEAUX — tri, en-tête collant, densité lisible
+   ========================================================================== */
+.erp-shell .table-wrap {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.erp-shell table {
+  font-size: var(--fs-data);
+}
+
+.erp-shell thead th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.erp-shell tbody tr {
+  transition: background var(--dur-fast) var(--ease);
+}
+.erp-shell tbody tr:hover {
+  background: var(--surface-2);
+}
+.erp-shell td {
+  border-top: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+
+/* En-tête de colonne : toute la cellule est cliquable, pas seulement le mot. */
+.erp-shell thead th {
+  padding: 0;
+}
+/* Cellule d'en-tête libre (case à cocher) : elle garde son propre calage. */
+.erp-shell thead th.erp-th-plain {
+  padding: var(--sp-2) var(--sp-4);
+}
+.erp-sort,
+.erp-th-label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--touch) !important;
+  padding: var(--sp-2) var(--sp-4) !important;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+}
+.erp-sort {
+  cursor: pointer;
+}
+.erp-sort:hover {
+  background: var(--surface-3);
+  color: var(--brand);
+}
+.erp-sort i {
+  font-style: normal;
+  opacity: 0.35;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.erp-sort[aria-sort="ascending"] i,
+.erp-sort[aria-sort="descending"] i {
+  opacity: 1;
+  color: var(--brand);
+}
+.erp-sort:hover i {
+  opacity: 0.75;
+}
+
+/* Barre de pagination. */
+.erp-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.erp-pagination nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.erp-pagination button {
+  padding-inline: var(--sp-3) !important;
+  border: 1px solid var(--line-hard);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+.erp-pagination button:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.erp-pagination strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   7. ÉTATS DE CHARGEMENT — la structure reste, les données se remplissent
+   ========================================================================== */
+.erp-skeleton {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-5) 0;
+}
+.erp-skeleton-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--sp-3);
+}
+.erp-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+}
+.erp-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--surface) 70%, transparent),
+    transparent
+  );
+  animation: erp-sweep 1.4s var(--ease) infinite;
+}
+@keyframes erp-sweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.erp-shimmer.kpi {
+  height: 104px;
+}
+.erp-shimmer.line {
+  height: 18px;
+}
+.erp-shimmer.line.short {
+  width: 40%;
+}
+.erp-shimmer.block {
+  height: 240px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .erp-shimmer::after {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   8. RETOUR D'ACTION — annoncé à l'écran et aux lecteurs d'écran
+   ========================================================================== */
+.erp-toasts {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: var(--sp-4);
+  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: min(400px, calc(100vw - var(--sp-6)));
+  pointer-events: none;
+}
+.erp-toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 4px 1fr auto;
+  align-items: center;
+  gap: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-3);
+  padding: 0;
+  overflow: hidden;
+  animation: erp-toast-in var(--dur) var(--ease);
+}
+.erp-toast::before {
+  content: "";
+  align-self: stretch;
+  background: var(--ok);
+}
+.erp-toast.error::before {
+  background: var(--crit);
+}
+.erp-toast.info::before {
+  background: var(--info);
+}
+.erp-toast > div {
+  padding: var(--sp-3) 0;
+}
+.erp-toast b {
+  display: block;
+  font-size: var(--fs-base);
+  color: var(--ink);
+}
+.erp-toast span {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.erp-toast button {
+  width: var(--touch);
+  min-width: var(--touch);
+  margin-right: var(--sp-2);
+  border: 1px solid var(--line-hard);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.erp-toast button:hover {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+@keyframes erp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ==========================================================================
+   9. ÉTATS VIDES QUI ENSEIGNENT
+   ========================================================================== */
+.erp-shell .empty,
+.erp-shell .crm-empty,
+.erp-empty-rich {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-7) var(--sp-5);
+  background: var(--surface);
+  border: 1px dashed var(--line-hard);
+  border-radius: var(--radius);
+  text-align: center;
+  color: var(--ink-2);
+  font-size: var(--fs-base);
+}
+.erp-empty-rich b {
+  font-size: var(--fs-h3);
+  color: var(--ink);
+}
+.erp-empty-rich p {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* ==========================================================================
+   10. PARCOURS TERRAIN
+   ========================================================================== */
+.terrain-bottom-nav button {
+  min-height: var(--touch-field);
+  padding: var(--sp-2) var(--sp-1);
+}
+.terrain-bottom-nav small {
+  font-size: var(--fs-caption);
+}
+.terrain-fab {
+  width: var(--touch-critical);
+  height: var(--touch-critical);
+  min-width: var(--touch-critical);
+  font-size: var(--fs-h2);
+  box-shadow: var(--shadow-3);
+}
+.terrain-fab-menu button {
+  min-height: var(--touch-field);
+}
+
+/* Une saisie de terrain se valide avec des gants : la cible est généreuse. */
+.erp-shell .verify-submit,
+.erp-shell .evidence-submit,
+.erp-shell form .submit {
+  min-height: var(--touch-critical);
+  width: 100%;
+  font-size: var(--fs-md);
+}
+
+/* Zone sûre des appareils à encoche. */
+.terrain-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ==========================================================================
+   10 bis. NAVIGATION INTERNE À DEUX NIVEAUX
+   HSE présentait 33 onglets sur une seule ligne : 3 873 px de contenu pour
+   901 px visibles, et l'onglet actif hors du champ. Le premier niveau porte
+   désormais les sections, le second les vues de la section active.
+   ========================================================================== */
+.erp-shell .module-navbar.has-sections {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.erp-shell .module-breadcrumb em {
+  font-style: normal;
+  font-weight: var(--weight-semi);
+  color: var(--brand);
+}
+
+/* Niveau 1 — sections. Peu nombreuses, elles tiennent sans défilement. */
+.erp-shell nav.module-sections {
+  display: flex;
+  gap: var(--sp-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: var(--sp-1);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.erp-shell nav.module-sections::-webkit-scrollbar {
+  display: none;
+}
+.erp-shell nav.module-sections button {
+  flex: 0 0 auto;
+  min-height: var(--touch) !important;
+  padding: var(--sp-2) var(--sp-4) !important;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--fs-base);
+  font-weight: var(--weight-semi);
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+.erp-shell nav.module-sections button:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+.erp-shell nav.module-sections button.active {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+/* Le compteur dit combien de vues la section contient : l'utilisateur sait
+   ce qu'il ouvre avant de cliquer. */
+.erp-shell nav.module-sections button b {
+  margin-left: var(--sp-2);
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.erp-shell nav.module-sections button.active b {
+  background: color-mix(in srgb, var(--brand-on) 24%, transparent);
+  color: var(--brand-on);
+}
+
+/* Niveau 2 — vues de la section active : 8 au maximum. */
+.erp-shell .module-navbar.has-sections > nav:not(.module-sections) {
+  scroll-padding-inline: var(--sp-4);
+}
+
+@media (max-width: 720px) {
+  .erp-shell nav.module-sections button {
+    padding: var(--sp-2) var(--sp-3) !important;
+    font-size: var(--fs-sm);
+  }
+  .erp-shell .module-breadcrumb {
+    flex-wrap: wrap;
+  }
+}
+
+/* ==========================================================================
+   11. COMMANDES DE CONFORT DE LA BARRE SUPÉRIEURE
+   ========================================================================== */
+.erp-pref-toggle {
+  width: var(--touch);
+  min-width: var(--touch);
+  height: var(--touch);
+  padding: 0 !important;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-md);
+}
+.erp-pref-toggle:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.erp-pref-toggle[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+
+/* ==========================================================================
+   12. PALETTE DE COMMANDES
+   ========================================================================== */
+.erp-cmdk-bg {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: clamp(var(--sp-4), 12vh, 140px) var(--sp-4) var(--sp-4);
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+  backdrop-filter: blur(2px);
+}
+.erp-cmdk {
+  width: min(640px, 100%);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-hard);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: erp-cmdk-in var(--dur) var(--ease);
+}
+@keyframes erp-cmdk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
+  }
+}
+.erp-cmdk input {
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0;
+  padding: var(--sp-4) var(--sp-5);
+  font-size: var(--fs-lg);
+  min-height: var(--touch-field);
+}
+.erp-cmdk input:focus {
+  outline: none !important;
+}
+.erp-cmdk-list {
+  overflow-y: auto;
+  padding: var(--sp-2);
+}
+.erp-cmdk-group {
+  padding: var(--sp-3) var(--sp-3) var(--sp-1);
+  font-size: var(--fs-label);
+  font-weight: var(--weight-semi);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.erp-cmdk-list button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) !important;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-base);
+  text-align: left;
+}
+.erp-cmdk-list button[aria-selected="true"],
+.erp-cmdk-list button:hover {
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+.erp-cmdk-list button span {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-caption);
+}
+.erp-cmdk footer {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+}
+.erp-cmdk kbd {
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  border: 1px solid var(--line-hard);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 1px 5px;
+}
+
+/* ==========================================================================
+   13. MODALES — respiration et lisibilité
+   ========================================================================== */
+.erp-shell .modal,
+.modal.erp-modal {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  background: var(--surface);
+}
+.modal-bg {
+  background: color-mix(in srgb, var(--ink) 58%, transparent);
+  backdrop-filter: blur(2px);
+}
+.crm-form {
+  gap: var(--sp-4);
+}
+.crm-form label {
+  font-size: var(--fs-sm);
+  font-weight: var(--weight-semi);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+
+/* ==========================================================================
+   14. BANDEAU D'ERREUR
+   ========================================================================== */
+.erp-shell .crm-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  background: var(--crit-wash);
+  border: 1px solid var(--crit-line);
+  border-left: 3px solid var(--crit);
+  border-radius: var(--radius);
+  color: var(--crit);
+  font-size: var(--fs-base);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+/* ==========================================================================
+   15. IMPRESSION — les rapports de contrôle partent souvent sur papier
+   ========================================================================== */
+@media print {
+  .erp-side,
+  .erp-topbar,
+  .terrain-bottom-nav,
+  .terrain-fab-wrap,
+  .erp-context-actions,
+  .erp-toasts {
+    display: none !important;
+  }
+  .erp-shell {
+    display: block;
+    background: #fff;
+  }
+  .erp-shell .table-wrap {
+    overflow: visible;
+    border: 0;
+  }
+  .erp-shell thead th {
+    position: static;
+  }
+}

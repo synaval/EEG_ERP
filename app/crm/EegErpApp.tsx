@@ -16,6 +16,21 @@ import {
   queueOperation,
   queuedOperations,
 } from "../../lib/offline";
+import {
+  AppSkeleton,
+  Command,
+  CommandPalette,
+  Pagination,
+  SortHeader,
+  SortState,
+  ToastStack,
+  sortRows,
+  searchToRoute,
+  useModalA11y,
+  usePreferences,
+  useToasts,
+  useUrlRoute,
+} from "./ux";
 import CompanyAdminPanel from "./CompanyAdminPanel";
 import AssetManagement from "./AssetManagement";
 import StandardsCompliance from "./StandardsCompliance";
@@ -363,6 +378,43 @@ const moduleCopy: Record<string, [string, string]> = {
   ],
 };
 
+/* Sections de navigation interne des modules trop denses.
+   HSE aligne le cycle PDCA d'ISO 45001 — évaluer, exécuter, contrôler,
+   réagir — qui est la façon dont un responsable HSE raisonne réellement.
+   Un module absent de cette table garde sa barre d'onglets simple. */
+const moduleTabSections: Record<string, Array<{ label: string; ids: string[] }>> = {
+  hse: [
+    { label: "Pilotage", ids: ["hse-suite", "crm-overview", "reference-system"] },
+    { label: "Évaluer", ids: ["hse-risks", "mue", "hse-duerp", "controls", "hse-moc"] },
+    { label: "Analyses", ids: ["hse-hira", "hse-hazop", "hse-fmea", "bowtie", "hse-bowtie"] },
+    {
+      label: "Exécuter",
+      ids: ["hse-permits", "hse-loto", "hse-jsa", "hse-talks", "hse-ppe", "hse-chemicals", "hse-contractors"],
+    },
+    {
+      label: "Contrôler",
+      ids: ["hse-inspections", "hse-visits", "verify", "hse-observations", "hse-environment"],
+    },
+    {
+      label: "Réagir",
+      ids: ["hse-events", "overview", "critical", "closed", "incident-register", "incident-reports", "crm-actions", "hse-emergency"],
+    },
+  ],
+  maintenance: [
+    { label: "Pilotage", ids: ["performance", "coverage"] },
+    { label: "Parc", ids: ["overview", "hierarchy", "connectivity", "types"] },
+    { label: "Maintenance", ids: ["corrective", "schedule", "plans"] },
+    { label: "Terrain", ids: ["inspections", "actions", "spares"] },
+  ],
+  hr: [
+    { label: "Vue générale", ids: ["overview"] },
+    { label: "Personnel", ids: ["employees", "contracts", "skills", "authorizations"] },
+    { label: "Temps", ids: ["attendance", "leave"] },
+    { label: "Cycle de vie", ids: ["recruitment", "onboarding", "offboarding"] },
+    { label: "Développement", ids: ["training", "performance", "medical"] },
+  ],
+};
+
 function moduleTabs(module: string, s: Store): ModuleTab[] {
   const openInterventions = s.interventions.filter(
     (row) => !["completed", "cancelled"].includes(String(row.status)),
@@ -532,7 +584,7 @@ function moduleTabs(module: string, s: Store): ModuleTab[] {
       { id: "mue", label: "Risques critiques" },
       { id: "bowtie", label: "Bowtie" },
       { id: "controls", label: "Contrôles critiques" },
-      { id: "verify", label: "Vérification terrain" },
+      { id: "verify", label: "CCV Flash terrain" },
       { id: "incident-register", label: "Registre accidents" },
       { id: "incident-reports", label: "Rapports d’enquête" },
       { id: "reference-system", label: "Référentiel opérationnel" },
@@ -647,6 +699,28 @@ export default function EegErpApp({ userName }: { userName: string }) {
   const [quoteClientId, setQuoteClientId] = useState<number | null>(null);
   const [quoteDealId, setQuoteDealId] = useState<number | null>(null);
   const [quoteTitle, setQuoteTitle] = useState("");
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const { theme, cycleTheme, field, toggleField } = usePreferences();
+  useUrlRoute(
+    useMemo(() => ({ module, view, tenant: tenantId }), [module, view, tenantId]),
+    useCallback((route) => {
+      setModule(route.module);
+      setView(route.view);
+      setTenantId(route.tenant);
+      setModal(null);
+    }, []),
+  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCmdkOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 900px)");
     const adapt = (event: MediaQueryListEvent | MediaQueryList) => {
@@ -703,14 +777,15 @@ export default function EegErpApp({ userName }: { userName: string }) {
     return () => clearTimeout(initial);
   }, [load]);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requestedModule = params.get("module");
-    if (requestedModule && modules.some(([id]) => id === requestedModule)) {
-      // URL deep-link hydration is intentionally performed once on mount.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setModule(requestedModule);
-      setView(requestedModule === "hse" ? "crm-overview" : "overview");
+    // Hydratation depuis l'URL au montage : un lien partagé ouvre le bon écran.
+    const route = searchToRoute(window.location.search);
+    if (route.module && modules.some(([id]) => id === route.module)) {
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setModule(route.module);
+      setView(route.view || (route.module === "hse" ? "crm-overview" : "overview"));
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
+    if (route.tenant) setTenantId(route.tenant);
     const standalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       ("standalone" in navigator &&
@@ -770,6 +845,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
     const choice = await installPrompt.userChoice;
     if (choice.outcome === "accepted") setInstallPrompt(null);
   }
+  const config = useMemo(() => formConfigs(store), [store]);
   async function post(payload: Record<string, unknown>) {
     setError("");
     const scopedPayload = store.scope.activeCompanyId
@@ -786,8 +862,10 @@ export default function EegErpApp({ userName }: { userName: string }) {
       const count = queueOperation(scopedPayload);
       setPending(count);
       setOnline(false);
-      setError(
-        "Saisie enregistrée sur cet appareil. Synchronisation automatique au retour du réseau.",
+      pushToast(
+        "Saisie enregistrée sur cet appareil",
+        "info",
+        `Envoi automatique au retour du réseau · ${count} en attente`,
       );
       setModal(null);
       return true;
@@ -801,17 +879,24 @@ export default function EegErpApp({ userName }: { userName: string }) {
       });
       const b = await r.json();
       if (!r.ok) {
-        setError(b.error || "L’opération a échoué");
+        const message = b.error || "L’opération a échoué";
+        setError(message);
+        pushToast("Enregistrement refusé", "error", message);
         return false;
       }
       await load();
       setModal(null);
+      // Les configurations sont indexées par écran, pas par action : on
+      // retrouve le libellé exact pour que la confirmation nomme l'objet créé.
+      const saved = Object.values(config).find(
+        (entry) => entry.action === payload.action,
+      );
+      pushToast(saved ? `${saved.submit} — enregistré` : "Enregistré", "ok");
       return true;
     } catch {
       return saveOffline();
     }
   }
-  const config = useMemo(() => formConfigs(store), [store]);
   const [title, subtitle] = moduleCopy[module] || moduleCopy.home;
   const actions = (moduleActions[module] || []).filter(
     (action) =>
@@ -951,8 +1036,83 @@ export default function EegErpApp({ userName }: { userName: string }) {
     setQuery("");
     setModal(null);
   };
+  const commands = useMemo<Command[]>(() => {
+    const list: Command[] = [];
+    visibleModules.forEach(([id, name]) => {
+      list.push({
+        id: `go-${id}`,
+        label: name,
+        group: "Aller à",
+        hint: moduleCopy[id]?.[1],
+        run: () => navigate(id),
+      });
+    });
+    if (visibleModules.some(([id]) => id === "hse"))
+      [...hseSidebarItems, ...hsePlanItems, ...hseSidebarTail].forEach((item) =>
+        list.push({
+          id: `hse-${item.id}`,
+          label: item.label,
+          group: "HSE",
+          run: () => navigateHse(item.id),
+        }),
+      );
+    actions.forEach((action) =>
+      list.push({
+        id: `new-${action}`,
+        label: config[action]?.title || config[action]?.submit || action,
+        group: "Créer",
+        hint: "Nouvel enregistrement",
+        run: () => setModal(action),
+      }),
+    );
+    store.tenantOptions.forEach((tenant) =>
+      list.push({
+        id: `tenant-${tenant.id}`,
+        label: tenant.name,
+        group: "Changer de tenant",
+        hint: tenant.category || tenant.industry || "",
+        run: () => changeTenant(String(tenant.id)),
+      }),
+    );
+    list.push(
+      {
+        id: "pref-theme",
+        label: "Changer de thème (auto, clair, sombre)",
+        group: "Affichage",
+        hint: theme,
+        run: cycleTheme,
+      },
+      {
+        id: "pref-field",
+        label: field ? "Quitter le mode gants et soleil" : "Mode gants et soleil",
+        group: "Affichage",
+        hint: "Texte agrandi, contraste renforcé",
+        run: toggleField,
+      },
+      {
+        id: "scan",
+        label: "Scanner le QR d’un équipement",
+        group: "Terrain",
+        run: () => setQrOpen(true),
+      },
+    );
+    return list;
+  }, [
+    visibleModules,
+    actions,
+    config,
+    store.tenantOptions,
+    theme,
+    field,
+    cycleTheme,
+    toggleField,
+    navigate,
+  ]);
   return (
     <main className={`crm-shell erp-shell ${sidebarCollapsed ? "erp-collapsed" : ""}`}>
+      <a className="erp-skip" href="#erp-contenu">
+        Aller au contenu
+      </a>
       <aside className="crm-side erp-side">
         <div className="erp-suite" aria-label="Exploit Engineering Business Suite">
           <span>EE</span>
@@ -1114,10 +1274,61 @@ export default function EegErpApp({ userName }: { userName: string }) {
               Installer
             </button>
           )}
+          <button
+            type="button"
+            className="erp-pref-toggle"
+            onClick={() => setCmdkOpen(true)}
+            aria-label="Ouvrir la palette de commandes (Ctrl + K)"
+            title="Palette de commandes · Ctrl + K"
+          >
+            ⌘
+          </button>
+          <button
+            type="button"
+            className="erp-pref-toggle"
+            onClick={cycleTheme}
+            aria-label={`Thème : ${theme === "auto" ? "automatique" : theme === "light" ? "clair" : "sombre"}. Changer.`}
+            title={`Thème ${theme === "auto" ? "automatique" : theme === "light" ? "clair" : "sombre"}`}
+          >
+            {theme === "auto" ? "◐" : theme === "light" ? "☀" : "☾"}
+          </button>
+          <button
+            type="button"
+            className="erp-pref-toggle"
+            onClick={toggleField}
+            aria-pressed={field}
+            aria-label="Mode gants et soleil : texte agrandi et contraste renforcé"
+            title="Mode gants et soleil"
+          >
+            ⊕
+          </button>
           <NotificationCenter tenantId={store.scope.activeCompanyId} />
           <span className="erp-avatar" title={userName}>{initials}</span>
         </header>
-        <section className="erp-context-header">
+        {store.tenantOptions.length > 0 && (
+          <div className="erp-tenant-mobile">
+            <span aria-hidden="true">▥</span>
+            <label>
+              <small>
+                {store.scope.mode === "network" ? "Hub central" : "Vous écrivez dans"}
+              </small>
+              <select
+                aria-label="Entreprise active"
+                value={tenantId || String(store.scope.activeCompanyId || "")}
+                onChange={(event) => changeTenant(event.target.value)}
+                disabled={loading}
+              >
+                {store.access.isSuperAdmin && <option value="">Réseau EEG</option>}
+                {store.tenantOptions.map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenant.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        <section className="erp-context-header" id="erp-contenu" tabIndex={-1}>
           <div>
             <small>EXPLOIT ENGINEERING GROUP</small>
             <h1>{title}</h1>
@@ -1134,6 +1345,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
         {error && <div className="crm-error">{error}</div>}
         {!loading && tabs.length > 0 && (
           <ModuleNavbar
+            module={module}
             title={title}
             tabs={tabs}
             active={view}
@@ -1141,7 +1353,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
           />
         )}
         {loading ? (
-          <div className="crm-loading">Chargement de la suite EEG…</div>
+          <AppSkeleton />
         ) : (
           <ModuleView
             module={module}
@@ -1220,6 +1432,10 @@ export default function EegErpApp({ userName }: { userName: string }) {
           </button>
         </div>
       )}
+      {cmdkOpen && (
+        <CommandPalette commands={commands} close={() => setCmdkOpen(false)} />
+      )}
+      <ToastStack toasts={toasts} dismiss={dismissToast} />
       {qrOpen && (
         <QrScannerModal
           close={() => setQrOpen(false)}
@@ -1411,26 +1627,112 @@ const moduleActions: Record<string, string[]> = {
   support: ["ticket"],
 };
 
+/** Ramène l'élément actif dans le champ visible d'une barre défilante.
+    Le calcul porte sur `scrollLeft` plutôt que sur `scrollIntoView` : ce
+    dernier remonte au plus proche ancêtre défilant et déplace aussi la page,
+    ce qui est déroutant sur mobile. */
+function centrerActif(barre: Element | null | undefined) {
+  if (!(barre instanceof HTMLElement)) return;
+  const actif = barre.querySelector<HTMLElement>(".active");
+  if (!actif) return;
+  const maximum = barre.scrollWidth - barre.clientWidth;
+  if (maximum <= 0) return;
+  const cible = actif.offsetLeft - barre.clientWidth / 2 + actif.offsetWidth / 2;
+  const gauche = Math.max(0, Math.min(cible, maximum));
+  if (Math.abs(barre.scrollLeft - gauche) < 2) return;
+  // Positionnement instantané : un défilement animé lancé pendant un rendu est
+  // interrompu par les rendus suivants, et la barre revient à zéro.
+  barre.scrollLeft = gauche;
+}
+
+/** Recentre les deux barres après chaque changement de vue. */
+function useCentrerBarres(module: string, active: string) {
+  useEffect(() => {
+    const recentrer = () => {
+      centrerActif(document.querySelector(".module-navbar nav.module-sections"));
+      centrerActif(
+        document.querySelector(".module-navbar nav:not(.module-sections)"),
+      );
+    };
+    recentrer();
+    // Les compteurs d'onglets arrivent avec les données : on repasse une fois.
+    const differe = window.setTimeout(recentrer, 260);
+    return () => window.clearTimeout(differe);
+  }, [module, active]);
+}
+
 function ModuleNavbar({
+  module,
   title,
   tabs,
   active,
   change,
 }: {
+  module: string;
   title: string;
   tabs: ModuleTab[];
   active: string;
   change: (id: string) => void;
 }) {
+  const sections = moduleTabSections[module];
+  const groups = useMemo(() => {
+    if (!sections) return null;
+    const known = new Set(sections.flatMap((section) => section.ids));
+    const grouped = sections
+      .map((section) => ({
+        label: section.label,
+        tabs: section.ids
+          .map((id) => tabs.find((tab) => tab.id === id))
+          .filter((tab): tab is ModuleTab => Boolean(tab)),
+      }))
+      .filter((section) => section.tabs.length > 0);
+    // Un onglet ajouté plus tard sans section reste atteignable.
+    const orphans = tabs.filter((tab) => !known.has(tab.id));
+    return orphans.length ? [...grouped, { label: "Autres", tabs: orphans }] : grouped;
+  }, [sections, tabs]);
+
+  const current = groups?.find((group) => group.tabs.some((tab) => tab.id === active)) || groups?.[0];
+  const visible = current ? current.tabs : tabs;
+  useCentrerBarres(module, active);
+
   return (
-    <div className="module-navbar">
+    <div className={`module-navbar ${groups ? "has-sections" : ""}`}>
       <div className="module-breadcrumb">
         <span>Applications</span>
         <i>/</i>
         <b>{title}</b>
+        {current && groups && groups.length > 1 && (
+          <>
+            <i>/</i>
+            <em>{current.label}</em>
+          </>
+        )}
       </div>
-      <nav aria-label={`Navigation ${title}`}>
-        {tabs.map((tab) => (
+      {groups && groups.length > 1 && (
+        <nav
+          className="module-sections"
+          aria-label={`Sections ${title}`}
+        >
+          {groups.map((group) => {
+            const isActive = group.label === current?.label;
+            return (
+              <button
+                key={group.label}
+                className={isActive ? "active" : ""}
+                aria-current={isActive ? "true" : undefined}
+                onClick={() => change(group.tabs[0].id)}
+              >
+                {group.label}
+                <b>{group.tabs.length}</b>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      <nav
+        aria-label={`Navigation ${current ? `${title} · ${current.label}` : title}`}
+      >
+        {visible.map((tab) => (
           <button
             key={tab.id}
             className={active === tab.id ? "active" : ""}
@@ -6020,6 +6322,7 @@ function FormModal({
   post: Post;
 }) {
   const [busy, setBusy] = useState(false);
+  const dialogProps = useModalA11y(close, config.title);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -6034,13 +6337,13 @@ function FormModal({
         if (e.target === e.currentTarget) close();
       }}
     >
-      <section className="modal erp-modal">
+      <section className="modal erp-modal" {...dialogProps}>
         <header>
           <div>
             <small>NOUVEL ENREGISTREMENT</small>
             <h2>{config.title}</h2>
           </div>
-          <button onClick={close}>×</button>
+          <button onClick={close} aria-label="Fermer">×</button>
         </header>
         <form onSubmit={submit} className="crm-form erp-form">
           {config.fields.map((field) => (
@@ -6197,6 +6500,8 @@ function Col(props: Column) {
   void props;
   return null;
 }
+const PAGE_SIZE = 25;
+
 function DataTable({
   rows,
   query,
@@ -6211,14 +6516,56 @@ function DataTable({
   const columns = (Array.isArray(children) ? children : [children])
     .filter(Boolean)
     .map((child) => (child as { props: Column }).props);
-  const visible = filter(rows, query);
+  const [sort, setSort] = useState<SortState>(null);
+  const [page, setPage] = useState(0);
+
+  const matched = useMemo(() => filter(rows, query), [rows, query]);
+  const ordered = useMemo(() => sortRows(matched, sort), [matched, sort]);
+  const total = ordered.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const visible = ordered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+
+  // Un filtre ou un tri qui change ramène à la première page.
+  const signature = `${query}|${sort?.key || ""}|${sort?.dir || ""}`;
+  const [lastSignature, setLastSignature] = useState(signature);
+  if (lastSignature !== signature) {
+    setLastSignature(signature);
+    if (page !== 0) setPage(0);
+  }
+
+  const changeSort = (key: string) =>
+    setSort((value) =>
+      value?.key === key
+        ? value.dir === "asc"
+          ? { key, dir: "desc" }
+          : null
+        : { key, dir: "asc" },
+    );
+
   return (
     <div className="table-wrap erp-table">
       <table>
         <thead>
           <tr>
             {columns.map((c, i) => (
-              <th key={`${c.title}-${i}`}>{c.title}</th>
+              <th
+                key={`${c.title}-${i}`}
+                aria-sort={
+                  c.field && sort?.key === c.field
+                    ? sort.dir === "asc"
+                      ? "ascending"
+                      : "descending"
+                    : undefined
+                }
+              >
+                <SortHeader
+                  title={c.title}
+                  field={c.field}
+                  sort={sort}
+                  change={changeSort}
+                />
+              </th>
             ))}
           </tr>
         </thead>
@@ -6234,7 +6581,13 @@ function DataTable({
           ))}
         </tbody>
       </table>
-      {!visible.length && <div className="empty">{empty}</div>}
+      {!total && <div className="empty">{empty}</div>}
+      <Pagination
+        total={total}
+        page={current}
+        size={PAGE_SIZE}
+        change={setPage}
+      />
     </div>
   );
 }

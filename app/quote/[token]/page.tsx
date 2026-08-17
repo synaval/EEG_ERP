@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import "../../crm/design-system.css";
 import "./quote.css";
 
 type Line = {
