@@ -252,6 +252,31 @@ const moduleGroups = [
   { label: "Gestion & support", ids: ["crm", "sales", "purchases", "finance", "support"] },
 ] as const;
 
+function VectorIcon({ name }: { name: string }) {
+  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  switch (name) {
+    case "home": return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>;
+    case "hse-risks": case "hse": return <svg {...common}><path d="M12 3 4.5 6v5.5c0 4.7 3 8.2 7.5 9.5 4.5-1.3 7.5-4.8 7.5-9.5V6L12 3Z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>;
+    case "hse-chemicals": return <svg {...common}><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M8 15h8"/></svg>;
+    case "hse-events": return <svg {...common}><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7L8.5 3Z"/><path d="M12 7v6"/><path d="M12 17h.01"/></svg>;
+    case "hse-visits": return <svg {...common}><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="m8.5 11 1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg>;
+    case "hse-emergency": return <svg {...common}><path d="M6 18v-5a6 6 0 0 1 12 0v5"/><path d="M4 18h16v3H4z"/><path d="M12 2v3M4.9 5.9l2.2 2.2M19.1 5.9l-2.2 2.2"/></svg>;
+    case "hse-ppe": return <svg {...common}><circle cx="12" cy="8" r="4"/><path d="M8.5 11 7 21l5-3 5 3-1.5-10"/></svg>;
+    case "hse-permits": case "sales": return <svg {...common}><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>;
+    case "hse-hazop": case "projects": return <svg {...common}><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="13" width="7" height="7" rx="1"/><path d="M10 7.5h4v9h-4"/></svg>;
+    case "field": return <svg {...common}><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>;
+    case "maintenance": case "production": return <svg {...common}><circle cx="12" cy="12" r="3"/><path d="M19 15.5 21 17l-4 4-1.5-2a8 8 0 0 1-3.5 1l-1 2H6l-.5-2.5A8 8 0 0 1 3 17l1.5-2A8 8 0 0 1 4 11L2 9l4-4 2 1.5A8 8 0 0 1 11 5l1-3h4l.5 3a8 8 0 0 1 3 2L22 8v5l-3 1a8 8 0 0 1 0 1.5Z"/></svg>;
+    case "crm": case "hr": return <svg {...common}><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 20a6 6 0 0 1 12 0M14 16a5 5 0 0 1 7 4"/></svg>;
+    case "stock": case "purchases": return <svg {...common}><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>;
+    case "finance": return <svg {...common}><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M7 15h4"/></svg>;
+    case "quality": return <svg {...common}><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>;
+    case "fleet": return <svg {...common}><path d="M5 17h14l-1.5-7h-11L5 17ZM7 10l2-4h6l2 4"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg>;
+    case "datahub": return <svg {...common}><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/></svg>;
+    case "assistant": return <svg {...common}><path d="m12 3 1.2 4.8L18 9l-4.8 1.2L12 15l-1.2-4.8L6 9l4.8-1.2L12 3ZM19 15l.6 2.4L22 18l-2.4.6L19 21l-.6-2.4L16 18l2.4-.6L19 15Z"/></svg>;
+    default: return <svg {...common}><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg>;
+  }
+}
+
 const hseSidebarItems = [
   { id: "hse-risks", label: "Risques SST", icon: "△" },
   { id: "hse-chemicals", label: "Produits chimiques", icon: "⚗" },
@@ -1108,9 +1133,33 @@ export default function EegErpApp({ userName }: { userName: string }) {
     toggleField,
     navigate,
   ]);
+
+  const render = () => loading ? (
+    <AppSkeleton />
+  ) : (
+    <ModuleView
+      module={module}
+      view={view}
+      store={store}
+      query={query}
+      post={post}
+      open={setModal}
+      navigate={navigate}
+      selectTenant={(id) => changeTenant(String(id))}
+      evidence={setFieldRecord}
+      company={setCompanyRecord}
+      quote={(clientId, dealId, title) => {
+        setQuoteClientId(clientId);
+        setQuoteDealId(dealId || null);
+        setQuoteTitle(title || "");
+        setModal("document");
+      }}
+    />
+  );
+
   return (
     <main className={`crm-shell erp-shell ${sidebarCollapsed ? "erp-collapsed" : ""}`}>
-      <a className="erp-skip" href="#erp-contenu">
+      <a className="erp-skip" href="#app-content">
         Aller au contenu
       </a>
       <aside className="crm-side erp-side">
@@ -1122,7 +1171,7 @@ export default function EegErpApp({ userName }: { userName: string }) {
           </div>
         </div>
         <button type="button" className={`erp-nav-home ${module === "home" ? "active" : ""}`} onClick={() => navigate("home")}>
-          <span className="erp-nav-icon">▦</span><span className="erp-nav-label">Tableau de bord</span>
+          <span className="erp-nav-icon"><VectorIcon name="home" /></span><span className="erp-nav-label">Tableau de bord</span>
         </button>
         <nav aria-label="Modules ERP">
           {moduleGroups.map((group) => {
@@ -1132,20 +1181,20 @@ export default function EegErpApp({ userName }: { userName: string }) {
             const hasActive = entries.some(([id]) => id === module);
             return <div className={`erp-nav-group ${expanded ? "open" : ""} ${hasActive ? "has-active" : ""}`} key={group.label}>
               <button type="button" className="erp-nav-group-trigger" onClick={() => toggleGroup(group.label)} aria-expanded={expanded}>
-                <span className="erp-group-dot">{group.label === "HSE" ? "△" : group.label === "Capital humain" ? "♙" : group.label === "Opérations & actifs" ? "⚙" : group.label === "Gestion & support" ? "◇" : "⌂"}</span>
+                <span className="erp-group-dot"><VectorIcon name={group.label === "HSE" ? "hse" : group.label === "Capital humain" ? "hr" : group.label === "Opérations & actifs" ? "maintenance" : group.label === "Gestion & support" ? "finance" : "quality"} /></span>
                 <span className="erp-nav-label">{group.label}</span><i>⌄</i>
               </button>
               {group.label === "HSE" ? <div className="erp-nav-children hse-sidebar-tree" hidden={!expanded}>
-                <button className={module === "hse" && view === "hse-suite" ? "active" : ""} onClick={() => navigateHse("hse-suite")}><span className="erp-nav-icon">⌂</span><span className="erp-nav-label">SECURIS™ — Vue d’ensemble</span></button>
-                {hseSidebarItems.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon">{item.icon}</span><span className="erp-nav-label">{item.label}</span></button>)}
+                <button className={module === "hse" && view === "hse-suite" ? "active" : ""} onClick={() => navigateHse("hse-suite")}><span className="erp-nav-icon"><VectorIcon name="home" /></span><span className="erp-nav-label">SECURIS™ — Vue d’ensemble</span></button>
+                {hseSidebarItems.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon"><VectorIcon name={item.id} /></span><span className="erp-nav-label">{item.label}</span></button>)}
                 <div className={`hse-plan-tree ${hsePlansOpen ? "open" : ""}`}>
-                  <button type="button" className="hse-plan-trigger" onClick={() => setHsePlansOpen((value) => !value)} aria-expanded={hsePlansOpen}><span className="erp-nav-icon">♢</span><span className="erp-nav-label">Plans de sécurité</span><i>⌄</i></button>
-                  <div hidden={!hsePlansOpen}>{hsePlanItems.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon">{item.icon}</span><span className="erp-nav-label">{item.label}</span></button>)}</div>
+                  <button type="button" className="hse-plan-trigger" onClick={() => setHsePlansOpen((value) => !value)} aria-expanded={hsePlansOpen}><span className="erp-nav-icon"><VectorIcon name="hse" /></span><span className="erp-nav-label">Plans de sécurité</span><i>⌄</i></button>
+                  <div hidden={!hsePlansOpen}>{hsePlanItems.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon"><VectorIcon name={item.id} /></span><span className="erp-nav-label">{item.label}</span></button>)}</div>
                 </div>
-                {hseSidebarTail.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon">{item.icon}</span><span className="erp-nav-label">{item.label}</span></button>)}
-              </div> : <div className="erp-nav-children" hidden={!expanded}>{entries.map(([id, name, icon]) => (
+                {hseSidebarTail.map((item) => <button key={item.id} className={module === "hse" && view === item.id ? "active" : ""} onClick={() => navigateHse(item.id)}><span className="erp-nav-icon"><VectorIcon name={item.id} /></span><span className="erp-nav-label">{item.label}</span></button>)}
+              </div> : <div className="erp-nav-children" hidden={!expanded}>{entries.map(([id, name]) => (
                 <button key={id} className={module === id ? "active" : ""} onClick={() => navigate(id)} title={name}>
-                  <span className="erp-nav-icon">{icon}</span><span className="erp-nav-label">{name}</span>
+                  <span className="erp-nav-icon"><VectorIcon name={id} /></span><span className="erp-nav-label">{name}</span>
                 </button>
               ))}</div>}
             </div>;
@@ -1328,7 +1377,9 @@ export default function EegErpApp({ userName }: { userName: string }) {
             </label>
           </div>
         )}
-        <section className="erp-context-header" id="erp-contenu" tabIndex={-1}>
+        <div id="app-content" className="erp-app-content" tabIndex={-1}>
+        <section className="erp-context-header">
+          <span className="erp-page-icon"><VectorIcon name={module === "hse" ? view : module} /></span>
           <div>
             <small>EXPLOIT ENGINEERING GROUP</small>
             <h1>{title}</h1>
@@ -1352,28 +1403,8 @@ export default function EegErpApp({ userName }: { userName: string }) {
             change={setView}
           />
         )}
-        {loading ? (
-          <AppSkeleton />
-        ) : (
-          <ModuleView
-            module={module}
-            view={view}
-            store={store}
-            query={query}
-            post={post}
-            open={setModal}
-            navigate={navigate}
-            selectTenant={(id) => changeTenant(String(id))}
-            evidence={setFieldRecord}
-            company={setCompanyRecord}
-            quote={(clientId, dealId, title) => {
-              setQuoteClientId(clientId);
-              setQuoteDealId(dealId || null);
-              setQuoteTitle(title || "");
-              setModal("document");
-            }}
-          />
-        )}
+        {render()}
+        </div>
       </section>
       <nav className="terrain-bottom-nav" aria-label="Navigation terrain">
         {[

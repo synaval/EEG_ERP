@@ -1743,6 +1743,174 @@
   .network-hero { padding:21px; }
 }
 
+/* Coque applicative Qualivista — navigation latérale, header unique, contenu dynamique */
+.erp-shell {
+  --brand:#1696a4;
+  --eeg-red:#148ba4;
+  --brand-wash:#e7f4f6;
+  grid-template-columns:260px minmax(0,1fr);
+  min-height:100vh;
+  background:#f6f8fa;
+}
+.erp-side {
+  position:sticky;
+  top:0;
+  width:260px;
+  height:100vh;
+  padding:0 20px 18px;
+  border:0;
+  background:#131d2a;
+  color:#dce6ef;
+  box-shadow:none;
+}
+.erp-suite {
+  min-height:78px;
+  margin:0 -20px 18px;
+  padding:0 28px;
+  border-bottom:1px solid #ffffff18;
+}
+.erp-suite>span {
+  width:30px;
+  height:30px;
+  border-radius:50%;
+  background:linear-gradient(135deg,#19a5b4,#55b071);
+  font-size:11px;
+}
+.erp-suite b { color:#fff; font-size:14px; letter-spacing:0; }
+.erp-suite small { color:#7f8d9d; font-size:11px; }
+.erp-nav-home,.erp-side nav button {
+  min-height:42px;
+  border-radius:7px;
+  padding:9px 12px;
+  color:#cdd8e3;
+  font-size:14px;
+  font-weight:650;
+}
+.erp-nav-home { margin-bottom:17px; }
+.erp-nav-home:hover,.erp-nav-home.active,.erp-side nav button:hover { background:#202d40; color:#fff; }
+.erp-nav-home.active { box-shadow:none; }
+.erp-side nav { gap:4px; padding:0; }
+.erp-nav-group { margin-bottom:3px; }
+.erp-nav-group-trigger { grid-template-columns:22px minmax(0,1fr) 16px; }
+.erp-nav-group-trigger .erp-nav-label { font-size:12px; font-weight:850; letter-spacing:.08em; text-transform:uppercase; }
+.erp-group-dot,.erp-nav-icon { width:21px!important; height:21px; color:#aebdcc!important; }
+.erp-group-dot svg,.erp-nav-icon svg { display:block; width:19px; height:19px; }
+.erp-nav-group.has-active>.erp-nav-group-trigger { color:#fff; }
+.erp-nav-group.has-active>.erp-nav-group-trigger .erp-group-dot { color:#54c0ca!important; }
+.erp-nav-group-trigger i,.hse-plan-trigger i { color:#7d8b9a; }
+.erp-nav-children {
+  margin:2px 0 8px;
+  padding:2px 0;
+  border:0;
+  gap:2px;
+}
+.erp-nav-children button { min-height:40px!important; padding:8px 12px!important; color:#c9d4de!important; font-size:14px!important; }
+.erp-nav-children button.active {
+  background:#222f43!important;
+  color:#fff!important;
+  box-shadow:none;
+}
+.erp-nav-children button.active .erp-nav-icon { color:#fff!important; }
+.hse-plan-tree>div { margin-left:16px; padding-left:7px; border-left:1px solid #344257; }
+.erp-side .crm-user { margin-top:auto; border-top:1px solid #ffffff18; padding:15px 10px 0; }
+.erp-side .crm-user a { color:#67c7d0; }
+.erp-main { min-width:0; padding:0 30px 48px; background:#f6f8fa; }
+.erp-main>.erp-topbar {
+  position:sticky;
+  z-index:55;
+  top:0;
+  min-height:68px;
+  margin:0 -30px 32px;
+  padding:10px 28px;
+  border-bottom:1px solid #dce3e8;
+  background:#fff;
+  box-shadow:none;
+}
+.erp-sidebar-toggle { width:34px; height:34px; border:0; background:transparent; color:#263543; font-size:19px; }
+.erp-sidebar-toggle:hover { background:#edf2f5; color:#148ba4; }
+.erp-search-shell { width:min(520px,100%); }
+.erp-global-search { min-height:40px; border:0; border-radius:10px; background:#eef2f5; }
+.erp-global-search:focus-within { outline:2px solid #55b8c3; box-shadow:none; }
+.erp-global-search input { font-size:14px; }
+.tenant-switcher { border:1px solid #d7e0e6; border-radius:10px; background:#eef2f5; box-shadow:none; }
+.erp-pref-toggle,.sync-cloud,.install-compact { border-color:transparent; background:transparent; }
+.erp-pref-toggle:hover,.sync-cloud:hover { background:#edf2f5; }
+.erp-avatar { background:#e8f4f7; color:#167d95; }
+.erp-app-content { width:100%; max-width:1580px; margin:0 auto; outline:0; animation:erp-content-in .18s ease-out; }
+@keyframes erp-content-in { from { opacity:.55; transform:translateY(4px); } to { opacity:1; transform:none; } }
+.erp-context-header {
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr) auto;
+  align-items:center;
+  gap:16px;
+  margin:0 0 28px;
+  padding:0;
+  border:0;
+}
+.erp-page-icon {
+  display:grid;
+  width:44px;
+  height:44px;
+  place-items:center;
+  border-radius:9px;
+  background:linear-gradient(135deg,#148ba4,#29a59d);
+  color:#fff;
+}
+.erp-page-icon svg { width:24px; height:24px; }
+.erp-context-header>div:first-of-type { border:0; padding:0; }
+.erp-context-header>div:first-of-type>small { display:none; }
+.erp-context-header h1 { margin:0 0 3px; color:#0e1927; font-size:28px; letter-spacing:-.02em; }
+.erp-context-header p { display:block; margin:0; color:#6d8195; font-size:14px; }
+.erp-context-actions button.primary { min-height:48px; border-radius:8px; background:linear-gradient(90deg,#1284a3,#22a398); padding:0 22px; box-shadow:none; }
+.module-navbar { position:relative; top:auto; margin:-10px 0 22px; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.module-navbar nav { gap:7px; padding:0; }
+.module-navbar nav button { min-height:38px; border:1px solid #d7e0e6; border-radius:20px; background:#fff; padding:8px 14px; }
+.module-navbar nav button.active { border-color:#168fa3; background:#e7f4f6; color:#126f83; }
+.suite-kpis,.tool-summary-strip { gap:18px; }
+.suite-kpis article,.tool-summary-strip article,.kpi,.ops-card {
+  border:1px solid #dce4e9;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 1px 2px #17233108;
+}
+.suite-kpis article { border-top:1px solid #dce4e9; }
+.suite-tool-grid { gap:18px; }
+.suite-tool-grid article { border-color:#dce4e9; border-radius:12px; box-shadow:0 1px 2px #17233108; transition:border-color .18s,transform .18s,box-shadow .18s; }
+.suite-tool-grid article:hover { transform:translateY(-2px); border-color:#6bc0ca; box-shadow:0 10px 26px #17233112; }
+.suite-tool-grid article>span { border-radius:9px; background:#e7f4f6; color:#148ba4; }
+.tool-specific-table,.suite-register,.erp-table { border-color:#dce4e9; border-radius:12px; box-shadow:0 1px 2px #17233108; }
+.tool-specific-table th,.suite-register th,.erp-table th { background:#f8fafb; color:#667b8e; }
+.tool-specific-table tbody tr:hover,.suite-register tbody tr:hover,.erp-table tbody tr:hover { background:#f3fafb; }
+
+@media (min-width:901px) {
+  .erp-shell { grid-template-columns:260px minmax(0,1fr); }
+  .erp-shell.erp-collapsed { grid-template-columns:72px minmax(0,1fr); }
+  .erp-side { width:260px; padding:0 20px 18px; }
+  .erp-shell.erp-collapsed .erp-side { width:72px; padding-inline:9px; }
+  .erp-main { padding:0 30px 48px; }
+  .erp-main>.erp-topbar { grid-template-columns:auto minmax(310px,1fr) minmax(180px,240px) auto auto auto auto; min-height:68px; margin:0 -30px 32px; padding:10px 28px; }
+  .erp-context-header>div:first-child>small,.erp-context-header p { display:block; }
+  .erp-context-header>div:first-child>small { display:none; }
+  .erp-context-header h1 { font-size:28px; }
+  .module-navbar { margin:-10px 0 22px; }
+}
+@media (max-width:900px) {
+  .erp-shell,.erp-shell.erp-collapsed { display:block; }
+  .erp-side,.erp-shell.erp-collapsed .erp-side { position:fixed; width:min(300px,86vw); height:100dvh; padding:0 20px 18px; }
+  .erp-main { padding:0 16px calc(86px + env(safe-area-inset-bottom)); }
+  .erp-main>.erp-topbar { margin:0 -16px 20px; padding:calc(9px + env(safe-area-inset-top)) 16px 9px; }
+  .erp-app-content { max-width:none; }
+  .erp-context-header { grid-template-columns:40px minmax(0,1fr); gap:11px; margin-bottom:17px; }
+  .erp-page-icon { width:40px; height:40px; }
+  .erp-context-header p { display:none; }
+  .erp-context-actions { display:none; }
+}
+@media (max-width:560px) {
+  .erp-context-header h1 { font-size:21px; }
+  .suite-kpis,.tool-summary-strip { gap:9px; }
+  .suite-tool-grid { grid-template-columns:1fr; gap:10px; }
+}
+
 /* Audit de couverture GMAO */
 .gmao-coverage { display:grid; gap:18px; }
 .gmao-audit-hero {
